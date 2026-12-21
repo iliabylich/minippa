@@ -21,7 +21,7 @@ pub(crate) fn commit(
     log::info!("Moving upload to {dst_path:?}");
     std::fs::rename(tempfile_path, &dst_path)
         .with_context(|| format!("failed to move upload to {dst_path:?}"))?;
-    tempfile.keep();
+    let _ = tempfile.keep();
 
     let (package, previous) = packages.insert(package);
     if let Some(previous) = previous
