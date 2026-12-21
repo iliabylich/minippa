@@ -2,7 +2,7 @@
 
 This project provides a Debian package server and it consists of two executables:
 
-1. `minippa-bootstrap` generates the GPG key (run once)
+1. `minippa-bootstrap` generates the signing key (run once)
 2. `minippa-web`, the server itself
 
 ### Installation
@@ -22,11 +22,14 @@ Both binaries are configured with environment variables:
 MINIPPA_PORT=4242
 MINIPPA_TOKEN=sekr3t
 MINIPPA_DIR=/data-dir
+MINIPPA_SECRET_PATH=/etc/minippa/secret-key.asc
 ```
+
+`MINIPPA_SECRET_PATH` is the armored OpenPGP secret key used to sign the repository. It must not be inside `MINIPPA_DIR`, because everything in that directory is served publicly.
 
 The systemd service reads them from `/etc/minippa/env`, so put them there. For local development, copy `.env.example` to `.env`, `mise` loads it automatically.
 
-Then generate a GPG key with `minippa-bootstrap`. The key that it generates is, of course, random every time but the metadata is static (`email = "owner@this-repo.org"` and `name = "Owner Name"`).
+Then generate the signing key with `minippa-bootstrap`. It writes the secret key to `MINIPPA_SECRET_PATH` and the public key to `MINIPPA_DIR/public.gpg`. No `gpg` is needed on the server.
 
 Then run `minippa-web`. It will start listening for incoming requests on "localhost:4242" (so you need a reverse proxy, something like Caddy or NGINX) and by sending packages to the `/upload` endpoint you'll import them:
 

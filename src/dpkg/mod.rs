@@ -84,9 +84,10 @@ fn find_control(control_tar: &[u8]) -> Result<String> {
 
     for entry in tar.entries().context("failed to read control.tar")? {
         let mut entry = entry.context("failed to read control.tar entry")?;
-        let path = entry.path().context("invalid path in control.tar")?;
-        let path = Utf8Path::from_path(&path).context("non-utf-8 path in control.tar")?;
-        if path.strip_prefix(".").unwrap_or(path) != "control" {
+        let entry_path = entry.path().context("invalid path in control.tar")?;
+        let entry_path =
+            Utf8Path::from_path(&entry_path).context("non-utf-8 path in control.tar")?;
+        if entry_path.strip_prefix(".").unwrap_or(entry_path) != "control" {
             continue;
         }
 

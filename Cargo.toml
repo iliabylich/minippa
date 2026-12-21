@@ -25,6 +25,8 @@ lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "x
 camino = "1"
 sha2 = "0.11"
 hex = "0.4"
+pgp = { version = "0.23", default-features = false }
+rand = "0.10"
 
 [profile.release]
 opt-level = "z"

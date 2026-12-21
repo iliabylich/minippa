@@ -23,28 +23,29 @@ pub(crate) struct Package {
 }
 
 impl Package {
-    pub(crate) fn read(path: &Utf8Path) -> Result<Self> {
-        let mut file = File::open(path).with_context(|| format!("failed to open {path:?}"))?;
+    pub(crate) fn read(deb_path: &Utf8Path) -> Result<Self> {
+        let mut file =
+            File::open(deb_path).with_context(|| format!("failed to open {deb_path:?}"))?;
         let metadata = file
             .metadata()
-            .with_context(|| format!("failed to get metadata of {path:?}"))?;
+            .with_context(|| format!("failed to get metadata of {deb_path:?}"))?;
         let mtime = metadata
             .modified()
-            .with_context(|| format!("failed to get mtime of {path:?}"))?;
+            .with_context(|| format!("failed to get mtime of {deb_path:?}"))?;
 
         let (name, version, architecture, control) =
-            get_package_info(&mut file).with_context(|| format!("failed to read {path:?}"))?;
+            get_package_info(&mut file).with_context(|| format!("failed to read {deb_path:?}"))?;
         file.seek(SeekFrom::Start(0))
-            .with_context(|| format!("failed to rewind {path:?}"))?;
-        let sha256 = sha256(&mut file).with_context(|| format!("failed to hash {path:?}"))?;
+            .with_context(|| format!("failed to rewind {deb_path:?}"))?;
+        let sha256 = sha256(&mut file).with_context(|| format!("failed to hash {deb_path:?}"))?;
 
         Ok(Self {
             name,
             version,
             architecture,
-            filename: path
+            filename: deb_path
                 .file_name()
-                .with_context(|| format!("no file name in {path:?}"))?
+                .with_context(|| format!("no file name in {deb_path:?}"))?
                 .to_string(),
             size: metadata.len(),
             sha256,

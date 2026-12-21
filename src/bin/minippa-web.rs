@@ -1,12 +1,17 @@
 use anyhow::Result;
-use minippa::{config::Config, index::Index, system_deps::SystemDeps, web};
+use minippa::{config::Config, index::Index, signing_key::SigningKey, web};
 
 #[tokio::main]
 async fn main() -> Result<()> {
     env_logger::init();
-    SystemDeps::ensure_installed().await?;
-    let Config { port, token, dir } = Config::from_env()?;
+    let Config {
+        port,
+        token,
+        dir,
+        secret_path,
+    } = Config::from_env()?;
 
-    let index = Index::new(&dir)?;
+    let key = SigningKey::read(&secret_path)?;
+    let index = Index::new(&dir, key)?;
     web::serve(port, index, &token, &dir).await
 }

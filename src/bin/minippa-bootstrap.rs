@@ -1,23 +1,21 @@
 use anyhow::{Context as _, Result};
-use minippa::{config::Config, gpg::GPG, system_deps::SystemDeps};
+use minippa::{config::Config, signing_key::SigningKey};
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn main() -> Result<()> {
     env_logger::init();
-    SystemDeps::ensure_installed().await?;
-    let Config { dir, .. } = Config::from_env()?;
+    let Config {
+        dir, secret_path, ..
+    } = Config::from_env()?;
 
-    GPG::generate_key().await?;
-    let key = GPG::export_key().await?;
+    let key = SigningKey::generate()?;
+    key.write(&secret_path)?;
+    log::info!("Secret key written to {secret_path:?}");
 
-    tokio::fs::create_dir_all(&dir)
-        .await
-        .context("failed to create data dir")?;
-    let dst = dir.join("public.gpg");
-    tokio::fs::write(&dst, key)
-        .await
-        .with_context(|| format!("failed to write {dst:?}"))?;
-    log::info!("Public key written to {dst:?}");
+    std::fs::create_dir_all(&dir).context("failed to create data dir")?;
+    let public_key_path = dir.join("public.gpg");
+    std::fs::write(&public_key_path, key.public_key()?)
+        .with_context(|| format!("failed to write {public_key_path:?}"))?;
+    log::info!("Public key written to {public_key_path:?}");
 
     Ok(())
 }
