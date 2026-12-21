@@ -10,10 +10,10 @@ pub(crate) use package_architecture::PackageArchitecture;
 pub(crate) use package_control::PackageControl;
 pub(crate) use package_name::PackageName;
 pub(crate) use package_version::PackageVersion;
-use std::io::Read;
+use std::{fs::File, io::Read};
 
 pub(crate) fn get_package_info(
-    deb: impl Read,
+    deb: &mut File,
 ) -> Result<(
     PackageName,
     PackageVersion,
@@ -21,7 +21,7 @@ pub(crate) fn get_package_info(
     PackageControl,
 )> {
     let control_tar = find_control_tar(deb)?;
-    let control = find_control(control_tar.as_slice())?;
+    let control = find_control(&control_tar)?;
 
     let paragraph: Paragraph = control
         .parse()
@@ -32,16 +32,19 @@ pub(crate) fn get_package_info(
             .map(str::to_string)
             .with_context(|| format!("no {name} field in control file"))
     };
+    let name = PackageName::new(field("Package")?)?;
+    let version = PackageVersion::new(field("Version")?)?;
+    let architecture = PackageArchitecture::new(field("Architecture")?)?;
 
     Ok((
-        PackageName::new(field("Package")?)?,
-        PackageVersion::new(field("Version")?)?,
-        PackageArchitecture::new(field("Architecture")?)?,
-        PackageControl(control),
+        name,
+        version,
+        architecture,
+        PackageControl::new(control.trim().to_string(), &paragraph)?,
     ))
 }
 
-fn find_control_tar(deb: impl Read) -> Result<Vec<u8>> {
+fn find_control_tar(deb: &mut File) -> Result<Vec<u8>> {
     let mut archive = ar::Archive::new(deb);
 
     while let Some(entry) = archive.next_entry() {
@@ -76,7 +79,7 @@ fn decompress(entry: impl Read, compression: &str) -> Result<Vec<u8>> {
     Ok(decompressed)
 }
 
-fn find_control(control_tar: impl Read) -> Result<String> {
+fn find_control(control_tar: &[u8]) -> Result<String> {
     let mut tar = tar::Archive::new(control_tar);
 
     for entry in tar.entries().context("failed to read control.tar")? {

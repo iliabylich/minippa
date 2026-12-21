@@ -70,14 +70,7 @@ async fn upload(
         .await
         .context("failed to read multipart field")?
     {
-        let data = field
-            .bytes()
-            .await
-            .context("failed to read multipart field bytes")?
-            .to_vec();
-
-        log::info!("Received {} bytes", data.len());
-        state.index.upload(data).await?;
+        state.index.upload(field).await?;
     }
 
     Ok("Package has been successfully processed")

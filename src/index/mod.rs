@@ -1,23 +1,23 @@
 mod make_install_script;
 mod package;
+mod sha256;
 mod upload;
 
-use crate::dpkg::{PackageName, get_package_info};
+use crate::dpkg::PackageName;
 use anyhow::{Context as _, Result, bail};
 use camino::{Utf8Path, Utf8PathBuf};
+use futures::Stream;
 pub(crate) use make_install_script::make_install_script;
 pub(crate) use package::Package;
-use std::{collections::HashMap, fs::File, sync::Arc};
+use std::{collections::HashMap, sync::Arc};
 use tokio::sync::Mutex;
+
+type Packages = HashMap<PackageName, Package>;
 
 #[derive(Clone)]
 pub struct Index {
-    state: Arc<Mutex<State>>,
-}
-
-struct State {
     dir: Utf8PathBuf,
-    packages: HashMap<PackageName, Package>,
+    packages: Arc<Mutex<Packages>>,
 }
 
 impl Index {
@@ -27,30 +27,34 @@ impl Index {
         let packages = scan(&dir)?;
 
         Ok(Self {
-            state: Arc::new(Mutex::new(State { dir, packages })),
+            dir,
+            packages: Arc::new(Mutex::new(packages)),
         })
     }
 
-    pub(crate) async fn upload(&self, data: Vec<u8>) -> Result<()> {
-        let mut state = self.state.lock().await;
-        upload::upload(&mut state, data).await
+    pub(crate) async fn upload<B, E>(&self, chunks: impl Stream<Item = Result<B, E>>) -> Result<()>
+    where
+        B: AsRef<[u8]>,
+        E: std::error::Error + Send + Sync + 'static,
+    {
+        upload::upload(&self.dir, &self.packages, chunks).await
     }
 
     pub(crate) async fn list(&self) -> Vec<Package> {
-        let state = self.state.lock().await;
-        let mut packages = state.packages.values().cloned().collect::<Vec<_>>();
+        let packages = self.packages.lock().await;
+        let mut packages = packages.values().cloned().collect::<Vec<_>>();
         packages.sort_unstable_by(|a, b| a.name.cmp(&b.name));
         packages
     }
 
     pub(crate) async fn find(&self, name: &str) -> Option<Package> {
-        let state = self.state.lock().await;
-        state.packages.get(name).cloned()
+        let packages = self.packages.lock().await;
+        packages.get(name).cloned()
     }
 }
 
-fn scan(dir: &Utf8Path) -> Result<HashMap<PackageName, Package>> {
-    let mut packages = HashMap::<PackageName, Package>::new();
+fn scan(dir: &Utf8Path) -> Result<Packages> {
+    let mut packages = Packages::new();
 
     for entry in dir.read_dir_utf8().context("failed to list data dir")? {
         let entry = entry.context("failed to read data dir entry")?;
@@ -59,23 +63,17 @@ fn scan(dir: &Utf8Path) -> Result<HashMap<PackageName, Package>> {
             continue;
         }
 
-        let filename = entry.file_name().to_string();
-        let file = File::open(path).with_context(|| format!("failed to open {path:?}"))?;
-        let mtime = file
-            .metadata()
-            .and_then(|metadata| metadata.modified())
-            .with_context(|| format!("failed to get mtime of {path:?}"))?;
-        let (name, version, _, control) =
-            get_package_info(file).with_context(|| format!("failed to read {path:?}"))?;
+        let package = Package::read(path)?;
 
-        if let Some(existing) = packages.get(&name) {
+        if let Some(existing) = packages.get(&package.name) {
             bail!(
-                "both {} and {filename} contain package {name}",
-                existing.filename
+                "both {} and {} contain package {}",
+                existing.filename,
+                package.filename,
+                package.name
             );
         }
-        let package = Package::new(name.clone(), version, control, filename, mtime);
-        packages.insert(name, package);
+        packages.insert(package.name.clone(), package);
     }
 
     log::info!("Loaded {} packages", packages.len());
