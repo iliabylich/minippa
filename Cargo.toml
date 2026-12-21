@@ -1,6 +1,6 @@
 [package]
 name = "minippa"
-version = "1.0.1"
+version = "2.0.0"
 edition = "2024"
 license = "MIT"
 description = "A minimal Debian package server"
@@ -34,8 +34,13 @@ mime = "0.3"
 thiserror = "2"
 parking_lot = "0.13"
 jiff = { version = "1", default-features = false, features = ["std"] }
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
-jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
+reqwest = { version = "0.13", default-features = false, features = [
+    "rustls",
+    "json",
+] }
+jsonwebtoken = { version = "12", default-features = false, features = [
+    "aws_lc_rs",
+] }
 serde = { version = "1", features = ["derive"] }
 
 [profile.release]
