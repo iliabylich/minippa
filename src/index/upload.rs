@@ -1,20 +1,19 @@
-use crate::{bash::bash, config::EMAIL};
+use crate::{bash::bash, config::EMAIL, dpkg::get_package_info};
 use anyhow::{Context as _, Result, bail};
-use async_tempfile::TempFile;
 use std::path::{Path, PathBuf};
-use tokio::io::AsyncWriteExt as _;
 
 pub(crate) async fn upload(dir: &str, filename: String, data: Vec<u8>) -> Result<()> {
     ensure_filename_is_just_a_filename(&filename)?;
-    let tempfile = write_tmpfile(data).await?;
-    let package_name = read_package_name(&tempfile).await?;
+    let info = get_package_info(data.as_slice())?;
+    log::info!("Uploaded {} {}", info.name, info.version);
+    let package_name = info.name;
 
     if !filename.contains(&package_name) {
         bail!("filename doesn't contain package name ({filename} vs {package_name})",);
     }
 
     remove_previous_versions(dir, &package_name).await?;
-    persist(tempfile, dir, &filename).await?;
+    persist(data, dir, &filename).await?;
     reindex(dir).await?;
 
     Ok(())
@@ -28,35 +27,6 @@ fn ensure_filename_is_just_a_filename(filename: &str) -> Result<()> {
     } else {
         bail!("expected a clean filename, got {filename:?}")
     }
-}
-
-async fn write_tmpfile(data: Vec<u8>) -> Result<TempFile> {
-    log::info!("Writing tempfile");
-
-    let mut tempfile = TempFile::new().await.context("failed to create tempfile")?;
-
-    tempfile
-        .write_all(&data)
-        .await
-        .context("failed to write contents of DEB file to tempfile")?;
-
-    Ok(tempfile)
-}
-
-async fn read_package_name(tempfile: &TempFile) -> Result<String> {
-    log::info!("Reading package name...");
-
-    let stdout = bash!("dpkg -I {:?}", tempfile.file_path()).await?;
-    let package_name = stdout
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("Package: "))
-        .next()
-        .map(|s| s.to_string())
-        .context("failed to find a line starting with 'Package:' in the output of dpkg -I")?;
-
-    log::info!("Package name: {package_name}");
-
-    Ok(package_name)
 }
 
 async fn remove_previous_versions(dir: &str, package_name: &str) -> Result<()> {
@@ -91,15 +61,12 @@ async fn remove_previous_versions(dir: &str, package_name: &str) -> Result<()> {
     Ok(())
 }
 
-async fn persist(tempfile: TempFile, dir: &str, filename: &str) -> Result<()> {
-    let src = tempfile.file_path().clone();
+async fn persist(data: Vec<u8>, dir: &str, filename: &str) -> Result<()> {
     let dst = PathBuf::from(dir).join(filename);
-
-    log::info!("Copying {src:?} -> {dst:?}");
-    tokio::fs::copy(&src, &dst)
+    log::info!("Writing {dst:?}");
+    tokio::fs::write(&dst, data)
         .await
-        .with_context(|| format!("failed to copy {src:?} -> {dst:?}"))?;
-    Ok(())
+        .with_context(|| format!("failed to write {dst:?}"))
 }
 
 async fn reindex(dir: &str) -> Result<()> {
