@@ -13,5 +13,5 @@ async fn main() -> Result<()> {
 
     let key = SigningKey::read(&secret_path)?;
     let index = Index::new(&dir, key)?;
-    web::serve(port, index, &token, &dir).await
+    web::serve(port, index, &token).await
 }

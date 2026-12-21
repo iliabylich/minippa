@@ -1,22 +1,22 @@
 mod index_files;
 mod make_install_script;
 mod package;
+mod packages;
 mod sha256;
 mod state;
 mod upload;
 
-use crate::{dpkg::PackageName, signing_key::SigningKey};
+use crate::signing_key::SigningKey;
 use anyhow::{Context as _, Result, bail};
 use camino::{Utf8Path, Utf8PathBuf};
 use futures::Stream;
 use index_files::IndexFiles;
 pub(crate) use make_install_script::make_install_script;
 pub(crate) use package::Package;
+use packages::Packages;
 use state::State;
-use std::{collections::HashMap, sync::Arc};
+use std::sync::Arc;
 use tokio::sync::Mutex;
-
-type Packages = HashMap<PackageName, Package>;
 
 #[derive(Clone)]
 pub struct Index {
@@ -60,21 +60,27 @@ impl Index {
         &self.public_key
     }
 
+    pub(crate) async fn deb_path(&self, filename: &str) -> Option<Utf8PathBuf> {
+        let state = self.state.lock().await;
+        state
+            .packages
+            .get_by_filename(filename)
+            .map(|package| self.dir.join(&package.filename))
+    }
+
     pub(crate) async fn list(&self) -> Vec<Package> {
         let state = self.state.lock().await;
-        let mut packages = state.packages.values().cloned().collect::<Vec<_>>();
-        packages.sort_unstable_by(|a, b| a.name.cmp(&b.name));
-        packages
+        state.packages.values().cloned().collect()
     }
 
     pub(crate) async fn find(&self, name: &str) -> Option<Package> {
         let state = self.state.lock().await;
-        state.packages.get(name).cloned()
+        state.packages.get_by_name(name).cloned()
     }
 }
 
 fn scan(dir: &Utf8Path) -> Result<Packages> {
-    let mut packages = Packages::new();
+    let mut packages = Packages::default();
 
     for entry in dir.read_dir_utf8().context("failed to list data dir")? {
         let entry = entry.context("failed to read data dir entry")?;
@@ -84,16 +90,15 @@ fn scan(dir: &Utf8Path) -> Result<Packages> {
         }
 
         let package = Package::read(entry_path)?;
+        let filename = package.filename.clone();
 
-        if let Some(existing) = packages.get(&package.name) {
+        if let Some(existing) = packages.insert(package) {
             bail!(
-                "both {} and {} contain package {}",
+                "both {} and {filename} contain package {}",
                 existing.filename,
-                package.filename,
-                package.name
+                existing.name
             );
         }
-        packages.insert(package.name.clone(), package);
     }
 
     log::info!("Loaded {} packages", packages.len());

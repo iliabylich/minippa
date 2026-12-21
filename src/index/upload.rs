@@ -52,7 +52,7 @@ where
     let mut state = state.lock().await;
 
     let mut packages = state.packages.clone();
-    let previous = packages.insert(package.name.clone(), package.clone());
+    let previous = packages.insert(package.clone());
     let files = IndexFiles::build(key, &packages)?;
 
     let dst_path = dir.join(&package.filename);

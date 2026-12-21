@@ -12,10 +12,8 @@ pub(crate) struct IndexFiles {
 
 impl IndexFiles {
     pub(crate) fn build(key: &SigningKey, packages: &Packages) -> Result<Self> {
-        let mut packages = packages.values().collect::<Vec<_>>();
-        packages.sort_unstable_by(|a, b| a.name.cmp(&b.name));
         let packages = packages
-            .iter()
+            .values()
             .map(|package| package.packages_entry())
             .collect::<Vec<_>>()
             .join("\n");

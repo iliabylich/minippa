@@ -6,16 +6,16 @@ use anyhow::{Context as _, Result};
 use askama::Template as _;
 use axum::{
     Router,
-    extract::{DefaultBodyLimit, Multipart, Path, State},
-    http::HeaderMap,
-    response::Html,
+    extract::{DefaultBodyLimit, Multipart, Path, Request, State},
+    http::{HeaderMap, StatusCode},
+    response::{Html, IntoResponse as _, Response},
     routing::{get, post},
 };
-use camino::Utf8Path;
 use errors::AppError;
 use templates::{List, One};
 use tokio::net::TcpListener;
-use tower_http::services::ServeDir;
+use tower::ServiceExt as _;
+use tower_http::services::ServeFile;
 
 #[derive(Clone)]
 struct AppState {
@@ -23,18 +23,19 @@ struct AppState {
     token: String,
 }
 
-pub async fn serve(port: u16, index: Index, token: &str, static_dir: &Utf8Path) -> Result<()> {
+pub async fn serve(port: u16, index: Index, token: &str) -> Result<()> {
     let state = AppState {
         index,
         token: token.to_string(),
     };
 
-    let index_files = Router::new()
+    let repository = Router::new()
         .route("/Packages", get(packages_file))
         .route("/Release", get(release_file))
         .route("/Release.gpg", get(release_gpg_file))
         .route("/InRelease", get(in_release_file))
-        .route("/public.gpg", get(public_key_file));
+        .route("/public.gpg", get(public_key_file))
+        .route("/{filename}", get(deb_file));
 
     let app = Router::new()
         .route("/upload", post(upload))
@@ -43,9 +44,8 @@ pub async fn serve(port: u16, index: Index, token: &str, static_dir: &Utf8Path) 
         .route("/install.sh", get(install_sh))
         .route("/packages", get(list))
         .route("/packages/{name}", get(one))
-        .merge(index_files.clone())
-        .nest("/.", index_files)
-        .fallback_service(ServeDir::new(static_dir))
+        .merge(repository.clone())
+        .nest("/.", repository)
         .with_state(state);
 
     const HOST: &str = "127.0.0.1";
@@ -144,4 +144,21 @@ async fn in_release_file(State(state): State<AppState>) -> String {
 
 async fn public_key_file(State(state): State<AppState>) -> String {
     state.index.public_key().to_string()
+}
+
+async fn deb_file(
+    Path(filename): Path<String>,
+    State(state): State<AppState>,
+    request: Request,
+) -> Response {
+    let Some(deb_path) = state.index.deb_path(&filename).await else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let mime = "application/vnd.debian.binary-package"
+        .parse()
+        .expect("valid mime type");
+    let Ok(response) = ServeFile::new_with_mime(deb_path, &mime)
+        .oneshot(request)
+        .await;
+    response.into_response()
 }
