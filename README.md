@@ -9,10 +9,8 @@ This project provides a Debian package server and it consists of two executables
 
 Pick the one you like:
 
-1. `cargo install minippa`
-2. Download the latest binaries directly from the latest release
-
-The release also contains a systemd service (`minippa.service`), which should slightly simplify your setup.
+1. Install the `.deb` from the latest release: `sudo apt install ./minippa_*_amd64.deb`. It comes with a systemd service (`minippa.service`).
+2. `cargo install minippa`
 
 ### Configuration
 

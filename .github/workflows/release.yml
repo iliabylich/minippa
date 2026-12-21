@@ -21,8 +21,6 @@ env:
 jobs:
   release:
     runs-on: ubuntu-latest
-    env:
-      VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v7
 
@@ -38,9 +36,9 @@ jobs:
       - run: sudo apt install musl musl-dev
 
       - uses: jdx/mise-action@v5
-      - run: mise run release
+      - run: mise run release --version "${{ inputs.version }}"
 
       - uses: ncipollo/release-action@v1
         with:
-          artifacts: "target/x86_64-unknown-linux-musl/release/minippa-web,target/x86_64-unknown-linux-musl/release/minippa-bootstrap,debian/minippa.service"
+          artifacts: "target/debian/*.deb"
           tag: v${{ inputs.version }}

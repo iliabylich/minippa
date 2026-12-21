@@ -41,3 +41,10 @@ serde = { version = "1", features = ["derive"] }
 [profile.release]
 opt-level = "z"
 lto = true
+
+[package.metadata.deb]
+maintainer = "Ilya Bylich"
+depends = "ca-certificates"
+extended-description = ""
+maintainer-scripts = "debian/"
+systemd-units = { enable = true, start = false, restart-after-upgrade = true }
