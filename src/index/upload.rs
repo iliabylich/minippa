@@ -1,8 +1,4 @@
-use crate::{
-    bash::bash,
-    config::EMAIL,
-    index::{Package, Packages},
-};
+use crate::index::{Package, Packages, reindex::reindex};
 use anyhow::{Context as _, Result};
 use async_tempfile::TempFile;
 use camino::{Utf8Path, Utf8PathBuf};
@@ -69,32 +65,4 @@ where
     }
 
     reindex(dir, &packages).await
-}
-
-async fn reindex(dir: &Utf8Path, packages: &Packages) -> Result<()> {
-    log::info!("Reindexing...");
-
-    let mut packages = packages.values().collect::<Vec<_>>();
-    packages.sort_unstable_by(|a, b| a.name.cmp(&b.name));
-    let entries = packages
-        .iter()
-        .map(|package| package.packages_entry())
-        .collect::<Vec<_>>();
-    let path = dir.join("Packages");
-    tokio::fs::write(&path, entries.join("\n"))
-        .await
-        .with_context(|| format!("failed to write {path:?}"))?;
-
-    bash!(
-        r#"cd "{dir}"
-rm -f Packages.gz Release Release.gpg InRelease
-apt-ftparchive release . > Release
-gpg --default-key "{EMAIL}" -abs -o - Release > Release.gpg
-gpg --default-key "{EMAIL}" --clearsign -o - Release > InRelease
-    "#
-    )
-    .await?;
-
-    log::info!("Re-indexing has finished!");
-    Ok(())
 }

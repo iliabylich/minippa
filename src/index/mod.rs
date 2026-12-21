@@ -1,5 +1,6 @@
 mod make_install_script;
 mod package;
+mod reindex;
 mod sha256;
 mod upload;
 
