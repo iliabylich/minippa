@@ -29,6 +29,13 @@ pub async fn serve(port: u16, index: Index, token: &str, static_dir: &Utf8Path) 
         token: token.to_string(),
     };
 
+    let index_files = Router::new()
+        .route("/Packages", get(packages_file))
+        .route("/Release", get(release_file))
+        .route("/Release.gpg", get(release_gpg_file))
+        .route("/InRelease", get(in_release_file))
+        .route("/public.gpg", get(public_key_file));
+
     let app = Router::new()
         .route("/upload", post(upload))
         .layer(DefaultBodyLimit::disable())
@@ -36,6 +43,8 @@ pub async fn serve(port: u16, index: Index, token: &str, static_dir: &Utf8Path) 
         .route("/install.sh", get(install_sh))
         .route("/packages", get(list))
         .route("/packages/{name}", get(one))
+        .merge(index_files.clone())
+        .nest("/.", index_files)
         .fallback_service(ServeDir::new(static_dir))
         .with_state(state);
 
@@ -115,4 +124,24 @@ async fn one(
         .render()
         .context("failed to render template")?;
     Ok(Html(html))
+}
+
+async fn packages_file(State(state): State<AppState>) -> String {
+    state.index.files().await.packages.clone()
+}
+
+async fn release_file(State(state): State<AppState>) -> String {
+    state.index.files().await.release.clone()
+}
+
+async fn release_gpg_file(State(state): State<AppState>) -> String {
+    state.index.files().await.release_gpg.clone()
+}
+
+async fn in_release_file(State(state): State<AppState>) -> String {
+    state.index.files().await.in_release.clone()
+}
+
+async fn public_key_file(State(state): State<AppState>) -> String {
+    state.index.public_key().to_string()
 }

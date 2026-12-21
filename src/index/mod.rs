@@ -1,15 +1,18 @@
+mod index_files;
 mod make_install_script;
 mod package;
-mod reindex;
 mod sha256;
+mod state;
 mod upload;
 
 use crate::{dpkg::PackageName, signing_key::SigningKey};
 use anyhow::{Context as _, Result, bail};
 use camino::{Utf8Path, Utf8PathBuf};
 use futures::Stream;
+use index_files::IndexFiles;
 pub(crate) use make_install_script::make_install_script;
 pub(crate) use package::Package;
+use state::State;
 use std::{collections::HashMap, sync::Arc};
 use tokio::sync::Mutex;
 
@@ -19,7 +22,8 @@ type Packages = HashMap<PackageName, Package>;
 pub struct Index {
     dir: Utf8PathBuf,
     key: Arc<SigningKey>,
-    packages: Arc<Mutex<Packages>>,
+    public_key: Arc<str>,
+    state: Arc<Mutex<State>>,
 }
 
 impl Index {
@@ -27,11 +31,16 @@ impl Index {
         let dir = dir.to_owned();
         std::fs::create_dir_all(&dir).context("failed to create data dir")?;
         let packages = scan(&dir)?;
+        let files = IndexFiles::build(&key, &packages)?;
 
         Ok(Self {
             dir,
+            public_key: key.public_key()?.into(),
             key: Arc::new(key),
-            packages: Arc::new(Mutex::new(packages)),
+            state: Arc::new(Mutex::new(State {
+                packages,
+                files: Arc::new(files),
+            })),
         })
     }
 
@@ -40,19 +49,27 @@ impl Index {
         B: AsRef<[u8]>,
         E: std::error::Error + Send + Sync + 'static,
     {
-        upload::upload(&self.dir, &self.key, &self.packages, chunks).await
+        upload::upload(&self.dir, &self.key, &self.state, chunks).await
+    }
+
+    pub(crate) async fn files(&self) -> Arc<IndexFiles> {
+        self.state.lock().await.files.clone()
+    }
+
+    pub(crate) fn public_key(&self) -> &str {
+        &self.public_key
     }
 
     pub(crate) async fn list(&self) -> Vec<Package> {
-        let packages = self.packages.lock().await;
-        let mut packages = packages.values().cloned().collect::<Vec<_>>();
+        let state = self.state.lock().await;
+        let mut packages = state.packages.values().cloned().collect::<Vec<_>>();
         packages.sort_unstable_by(|a, b| a.name.cmp(&b.name));
         packages
     }
 
     pub(crate) async fn find(&self, name: &str) -> Option<Package> {
-        let packages = self.packages.lock().await;
-        packages.get(name).cloned()
+        let state = self.state.lock().await;
+        state.packages.get(name).cloned()
     }
 }
 

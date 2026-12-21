@@ -17,7 +17,7 @@ cargo.binstall_only = true
 shell = "bash -euo pipefail -c"
 
 [tasks.clean]
-run = 'rm -f data-dir/InRelease data-dir/Packages data-dir/Packages.gz data-dir/Release data-dir/Release.gpg data-dir/*.deb'
+run = 'rm -f data-dir/*.deb'
 
 [tasks.key-delete]
 run = 'rm -f "$MINIPPA_SECRET_PATH" data-dir/public.gpg'

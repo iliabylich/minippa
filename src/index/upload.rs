@@ -1,18 +1,18 @@
 use crate::{
-    index::{Package, Packages, reindex::reindex},
+    index::{Package, index_files::IndexFiles, state::State},
     signing_key::SigningKey,
 };
 use anyhow::{Context as _, Result};
 use async_tempfile::TempFile;
 use camino::{Utf8Path, Utf8PathBuf};
 use futures::{Stream, StreamExt as _};
-use std::pin::pin;
+use std::{pin::pin, sync::Arc};
 use tokio::{io::AsyncWriteExt as _, sync::Mutex};
 
 pub(crate) async fn upload<B, E>(
     dir: &Utf8Path,
     key: &SigningKey,
-    packages: &Mutex<Packages>,
+    state: &Mutex<State>,
     chunks: impl Stream<Item = Result<B, E>>,
 ) -> Result<()>
 where
@@ -49,7 +49,11 @@ where
     );
     package.filename = package.canonical_filename();
 
-    let mut packages = packages.lock().await;
+    let mut state = state.lock().await;
+
+    let mut packages = state.packages.clone();
+    let previous = packages.insert(package.name.clone(), package.clone());
+    let files = IndexFiles::build(key, &packages)?;
 
     let dst_path = dir.join(&package.filename);
     log::info!("Moving upload to {dst_path:?}");
@@ -58,7 +62,10 @@ where
         err.error
     })?;
 
-    if let Some(previous) = packages.insert(package.name.clone(), package.clone())
+    state.packages = packages;
+    state.files = Arc::new(files);
+
+    if let Some(previous) = previous
         && previous.filename != package.filename
     {
         let previous_path = dir.join(&previous.filename);
@@ -71,5 +78,5 @@ where
             .with_context(|| format!("failed to remove {previous_path:?}"))?;
     }
 
-    reindex(dir, key, &packages).await
+    Ok(())
 }
