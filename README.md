@@ -1,13 +1,16 @@
 # `minippa`
 
-This project provides a single-binary executable that acts as a Debian package server.
+This project provides a Debian package server and it consists of two executables:
+
+1. `minippa-bootstrap` generates the GPG key (run once)
+2. `minippa-web`, the server itself
 
 ### Installation
 
 Pick the one you like:
 
 1. `cargo install minippa`
-2. Download the latest binary directly from the latest release
+2. Download the latest binaries directly from the latest release
 
 The release also contains a systemd service (`minippa.service`), which should slightly simplify your setup.
 
@@ -26,9 +29,9 @@ token = "sekr3t"
 dir = "/data-dir"
 ```
 
-Then generate a GPG key with `minippa --generate-key`. The key that it generates is, of course, random every time but the metadata is static (`email = "owner@this-repo.org"` and `name = "Owner Name"`).
+Then generate a GPG key with `minippa-bootstrap`. The key that it generates is, of course, random every time but the metadata is static (`email = "owner@this-repo.org"` and `name = "Owner Name"`).
 
-Then run the binary. It will start listening for incoming requests on "localhost:4242" (so you need a reverse proxy, something like Caddy or NGINX) and by sending packages to the `/upload` endpoint you'll import them:
+Then run `minippa-web`. It will start listening for incoming requests on "localhost:4242" (so you need a reverse proxy, something like Caddy or NGINX) and by sending packages to the `/upload` endpoint you'll import them:
 
 ```sh
 $ curl -F "wget-1.2.3.deb=@wget-1.2.3.deb" -H "Token: sekr3t" "https://external-name"

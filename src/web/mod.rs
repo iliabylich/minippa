@@ -22,7 +22,7 @@ struct AppState {
     token: String,
 }
 
-pub(crate) async fn spawn(
+pub async fn spawn(
     port: u16,
     index_ctl: IndexCtl,
     token: &str,

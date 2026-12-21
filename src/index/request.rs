@@ -22,13 +22,4 @@ pub(crate) enum IndexRequest {
         base_url: String,
         ack: Sender<String>,
     },
-
-    WriteGpgKey {
-        key: String,
-        ack: Sender<Result<()>>,
-    },
-
-    Stop {
-        ack: Sender<()>,
-    },
 }

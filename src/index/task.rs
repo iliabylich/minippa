@@ -1,6 +1,6 @@
 use crate::index::{
     find::find, list::list, make_install_script::make_install_script, request::IndexRequest,
-    upload::upload, write_gpg_key::write_gpg_key,
+    upload::upload,
 };
 use anyhow::{Context as _, Result, anyhow};
 use tokio::{
@@ -29,13 +29,6 @@ async fn r#loop(mut rx: Receiver<IndexRequest>, dir: String) -> Result<()> {
         .context("failed to create data dir")?;
 
     while let Some(req) = rx.recv().await {
-        if let IndexRequest::Stop { ack } = req {
-            if ack.send(()).is_err() {
-                log::error!("failed to ACK");
-            }
-            break;
-        }
-
         if let Err(err) = dispatch(req, &dir).await {
             log::error!("failed to process request: {err:?}");
         }
@@ -69,13 +62,6 @@ async fn dispatch(req: IndexRequest, dir: &str) -> Result<()> {
         IndexRequest::MakeInstallScript { base_url, ack } => {
             let reply = make_install_script(base_url);
             send(ack, reply)?;
-        }
-        IndexRequest::WriteGpgKey { key, ack } => {
-            let reply = write_gpg_key(dir, key).await;
-            send(ack, reply)?;
-        }
-        IndexRequest::Stop { .. } => {
-            // handled by the caller
         }
     }
 

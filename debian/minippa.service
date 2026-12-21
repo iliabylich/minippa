@@ -1,9 +1,9 @@
 [Unit]
-AssertPathExists=/usr/bin/minippa
+AssertPathExists=/usr/bin/minippa-web
 
 [Service]
 WorkingDirectory=~
-ExecStart=/usr/bin/minippa --start-server
+ExecStart=/usr/bin/minippa-web
 Restart=always
 PrivateTmp=false
 NoNewPrivileges=true

@@ -21,11 +21,11 @@ run = 'gpg --delete-secret-and-public-keys "owner@this-repo.org"'
 
 [tasks.key-generate]
 env = { RUST_LOG = "info" }
-run = 'cargo run -- --generate-key'
+run = 'cargo run --bin minippa-bootstrap'
 
 [tasks.run]
 env = { RUST_LOG = "info" }
-run = 'cargo run -- --start-server'
+run = 'cargo run --bin minippa-web'
 
 [tasks.release]
 run = 'cargo build --release --target=x86_64-unknown-linux-musl'

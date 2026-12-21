@@ -4,11 +4,10 @@ use crate::{bash::bash, config::EMAIL};
 use anyhow::{Result, bail};
 use config::GpgConfig;
 
-#[expect(clippy::upper_case_acronyms)]
-pub(crate) struct GPG;
+pub struct GPG;
 
 impl GPG {
-    pub(crate) async fn generate_key() -> Result<()> {
+    pub async fn generate_key() -> Result<()> {
         let key_exists = bash!("gpg --list-key {EMAIL}")
             .await
             .is_ok_and(|stdout| stdout.contains(EMAIL));
@@ -25,7 +24,7 @@ impl GPG {
         Ok(())
     }
 
-    pub(crate) async fn export_key() -> Result<String> {
+    pub async fn export_key() -> Result<String> {
         bash!("gpg --armor --export {EMAIL}").await
     }
 }

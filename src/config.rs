@@ -2,10 +2,10 @@ use anyhow::{Context as _, Result};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
-pub(crate) struct Config {
-    pub(crate) port: u16,
-    pub(crate) token: String,
-    pub(crate) dir: String,
+pub struct Config {
+    pub port: u16,
+    pub token: String,
+    pub dir: String,
 }
 
 const CONFIG_PATH: &str = if cfg!(debug_assertions) {
@@ -18,7 +18,7 @@ pub(crate) const EMAIL: &str = "owner@this-repo.org";
 pub(crate) const NAME: &str = "Owner Name";
 
 impl Config {
-    pub(crate) async fn read() -> Result<Self> {
+    pub async fn read() -> Result<Self> {
         let contents = tokio::fs::read_to_string(CONFIG_PATH)
             .await
             .with_context(|| format!("failed to read config at {CONFIG_PATH}"))?;
