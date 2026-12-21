@@ -1,5 +1,5 @@
 use anyhow::Result;
-use minippa::{config::Config, index, system_deps::SystemDeps, web};
+use minippa::{config::Config, index::Index, system_deps::SystemDeps, web};
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -7,9 +7,6 @@ async fn main() -> Result<()> {
     SystemDeps::ensure_installed().await?;
     let Config { port, token, dir } = Config::from_env()?;
 
-    let (index, index_ctl) = index::spawn(&dir);
-    let web = web::spawn(port, index_ctl, &token, &dir).await?;
-    tokio::try_join!(index, web)?;
-
-    Ok(())
+    let index = Index::new(&dir).await?;
+    web::serve(port, index, &token, &dir).await
 }

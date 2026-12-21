@@ -1,7 +1,7 @@
 mod errors;
 mod templates;
 
-use crate::index::IndexCtl;
+use crate::index::{Index, make_install_script};
 use anyhow::{Context as _, Result};
 use askama::Template as _;
 use axum::{
@@ -13,23 +13,18 @@ use axum::{
 };
 use errors::AppError;
 use templates::{List, One};
-use tokio::{net::TcpListener, task::JoinHandle};
+use tokio::net::TcpListener;
 use tower_http::services::ServeDir;
 
 #[derive(Clone)]
 struct AppState {
-    index_ctl: IndexCtl,
+    index: Index,
     token: String,
 }
 
-pub async fn spawn(
-    port: u16,
-    index_ctl: IndexCtl,
-    token: &str,
-    static_dir: &str,
-) -> Result<JoinHandle<()>> {
+pub async fn serve(port: u16, index: Index, token: &str, static_dir: &str) -> Result<()> {
     let state = AppState {
-        index_ctl,
+        index,
         token: token.to_string(),
     };
 
@@ -49,13 +44,9 @@ pub async fn spawn(
         .context("failed to bind")?;
     log::info!("Listening on http://{HOST}:{port}",);
 
-    let handle = tokio::spawn(async move {
-        if let Err(err) = axum::serve(listener, app).await {
-            log::error!("failed to spawn web server: {err:?}");
-        }
-    });
-
-    Ok(handle)
+    axum::serve(listener, app)
+        .await
+        .context("web server failed")
 }
 
 async fn upload(
@@ -87,13 +78,13 @@ async fn upload(
             .to_vec();
 
         log::info!("Saving {} ({} bytes)", filename, data.len());
-        state.index_ctl.upload(filename, data).await?;
+        state.index.upload(filename, data).await?;
     }
 
     Ok("Package has been successfully processed")
 }
 
-async fn install_sh(headers: HeaderMap, State(state): State<AppState>) -> Result<String, String> {
+async fn install_sh(headers: HeaderMap) -> Result<String, String> {
     fn bash_err(message: &str) -> String {
         format!("echo \"{message}\"")
     }
@@ -111,18 +102,11 @@ async fn install_sh(headers: HeaderMap, State(state): State<AppState>) -> Result
     };
 
     let base_url = format!("{PROTOCOL}://{host}");
-    state
-        .index_ctl
-        .make_install_script(base_url)
-        .await
-        .map_err(|e| {
-            log::error!("{e:?}");
-            bash_err("internal error")
-        })
+    Ok(make_install_script(base_url))
 }
 
 async fn list(State(state): State<AppState>) -> Result<Html<String>, AppError> {
-    let packages = state.index_ctl.list().await?;
+    let packages = state.index.list().await?;
     let html = List { packages }
         .render()
         .context("failed to render template")?;
@@ -133,11 +117,7 @@ async fn one(
     Path(name): Path<String>,
     State(state): State<AppState>,
 ) -> Result<Html<String>, AppError> {
-    let package = state
-        .index_ctl
-        .find(name)
-        .await?
-        .context("package not found")?;
+    let package = state.index.find(name).await?.context("package not found")?;
 
     let html = One { package }
         .render()
