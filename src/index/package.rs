@@ -1,54 +1,79 @@
 use crate::{
-    deb::{Control, get_package_info},
-    index::{PackageError, sha256::sha256},
+    deb::{Control, DebError, get_package_info},
+    index::sha256::sha256,
 };
 use camino::Utf8Path;
 use chrono::{DateTime, Utc};
 use std::{
     fs::File,
-    io::{Seek as _, SeekFrom},
+    io::{self, Seek as _, SeekFrom},
 };
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub(crate) struct Package {
     pub(crate) filename: String,
-    pub(crate) size: u64,
     pub(crate) uploaded_at: String,
-    pub(crate) control: Control,
+    pub(crate) name: String,
+    pub(crate) version: String,
+    pub(crate) control: String,
     pub(crate) packages_entry: String,
 }
 
 impl Package {
-    pub(crate) fn read(deb_path: &Utf8Path, filename: Option<&str>) -> Result<Self, PackageError> {
+    pub(crate) fn read(deb_path: &Utf8Path) -> Result<Self, PackageError> {
         let mut file = File::open(deb_path)?;
         let metadata = file.metadata()?;
         let mtime = metadata.modified()?;
+        let size = metadata.len();
 
-        let control = get_package_info(&mut file)?;
+        let Control {
+            name,
+            version,
+            arch,
+            content: control,
+        } = get_package_info(&mut file)?;
+
         file.seek(SeekFrom::Start(0))?;
         let sha256 = sha256(&mut file)?;
 
-        let filename = match filename {
-            Some(filename) => filename.to_string(),
-            None => {
-                let version = control
-                    .version
-                    .split_once(':')
-                    .map_or(control.version.as_str(), |(_, version)| version);
-                format!("{}_{version}_{}.deb", control.name, control.arch)
-            }
-        };
-        let size = metadata.len();
-        let packages_entry = format!(
-            "{}\nFilename: ./{filename}\nSize: {size}\nSHA256: {sha256}\n",
-            control.content
-        );
+        let filename = format!("{name}_{version}_{arch}.deb");
+        let packages_entry =
+            format!("{control}\nFilename: ./{filename}\nSize: {size}\nSHA256: {sha256}\n",);
         Ok(Self {
             filename,
-            size,
             uploaded_at: DateTime::<Utc>::from(mtime).format("%v %T").to_string(),
+            name,
+            version,
             control,
             packages_entry,
         })
     }
+}
+
+impl PartialEq for Package {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+    }
+}
+
+impl Eq for Package {}
+
+impl PartialOrd for Package {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Package {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.name.cmp(&other.name)
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum PackageError {
+    #[error(transparent)]
+    Io(#[from] io::Error),
+    #[error(transparent)]
+    InvalidDeb(#[from] DebError),
 }

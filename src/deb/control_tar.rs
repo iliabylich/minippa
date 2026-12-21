@@ -1,12 +1,9 @@
-use camino::Utf8Path;
 use std::io::{self, Read as _};
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ControlTarError {
     #[error("{0}")]
     Read(io::Error),
-    #[error("non-utf-8 entry path")]
-    NonUtf8Path,
     #[error("no control file")]
     NoControl,
     #[error("failed to read control file: {0}")]
@@ -18,9 +15,7 @@ pub(crate) fn parse(control_tar: &[u8]) -> Result<String, ControlTarError> {
 
     for entry in tar.entries().map_err(ControlTarError::Read)? {
         let mut entry = entry.map_err(ControlTarError::Read)?;
-        let entry_path = entry.path().map_err(ControlTarError::Read)?;
-        let entry_path = Utf8Path::from_path(&entry_path).ok_or(ControlTarError::NonUtf8Path)?;
-        if entry_path.strip_prefix(".").unwrap_or(entry_path) != "control" {
+        if !matches!(&*entry.path_bytes(), b"./control" | b"control") {
             continue;
         }
 

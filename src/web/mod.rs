@@ -1,8 +1,8 @@
+mod error;
 mod templates;
 
-use crate::index::{Index, UploadError, make_install_script};
+use crate::{index::Index, upload, web::error::WebError};
 use anyhow::{Context as _, Result};
-use askama::Template as _;
 use axum::{
     Router,
     body::Body,
@@ -11,21 +11,28 @@ use axum::{
     response::{Html, IntoResponse as _, Response},
     routing::{get, post},
 };
-use templates::{List, One};
+use camino::Utf8PathBuf;
+use parking_lot::Mutex;
+use std::sync::Arc;
+use templates::{InstallScript, List, One};
 use tokio::net::TcpListener;
 use tower::ServiceExt as _;
 use tower_http::services::ServeFile;
 
+const DEBUG: bool = cfg!(debug_assertions);
+
 #[derive(Clone)]
 struct AppState {
-    index: Index,
+    index: Arc<Mutex<Index>>,
     token: String,
+    dir: Utf8PathBuf,
 }
 
-pub async fn serve(port: u16, index: Index, token: &str) -> Result<()> {
+pub async fn serve(port: u16, index: Index, token: String, dir: Utf8PathBuf) -> Result<()> {
     let state = AppState {
-        index,
-        token: token.to_string(),
+        index: Arc::new(Mutex::new(index)),
+        token,
+        dir,
     };
 
     let repository = Router::new()
@@ -61,85 +68,58 @@ async fn upload(
     headers: HeaderMap,
     State(state): State<AppState>,
     body: Body,
-) -> Result<&'static str, (StatusCode, String)> {
+) -> Result<Response, WebError> {
     if headers.get("Token").map(|token| token.as_bytes()) != Some(state.token.as_bytes()) {
-        return Err((StatusCode::UNAUTHORIZED, "invalid token".to_string()));
+        return Err(WebError::InvalidToken);
     }
-
-    match state.index.upload(body.into_data_stream()).await {
-        Ok(()) => Ok("Package has been successfully processed"),
-        Err(UploadError::InvalidPackage(err)) => {
-            log::warn!("Rejected upload: {err}");
-            Err((StatusCode::BAD_REQUEST, format!("invalid package: {err}")))
-        }
-        Err(UploadError::Other(err)) => {
-            log::error!("{err:?}");
-            Err((
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "internal server error".to_string(),
-            ))
-        }
-    }
+    let tempfile = upload::receive(&state.dir, body.into_data_stream()).await?;
+    state.index.lock().commit(tempfile)?;
+    Ok("Package has been successfully processed".into_response())
 }
 
-async fn install_sh(headers: HeaderMap) -> Result<String, (StatusCode, &'static str)> {
+async fn install_sh(headers: HeaderMap) -> Result<String, WebError> {
+    const PROTOCOL: &str = if DEBUG { "http" } else { "https" };
     let host = headers
         .get("Host")
-        .ok_or((StatusCode::BAD_REQUEST, "no Host header"))?
-        .to_str()
-        .map_err(|_| (StatusCode::BAD_REQUEST, "non-utf-8 Host header"))?;
-
-    const PROTOCOL: &str = if cfg!(debug_assertions) {
-        "http"
-    } else {
-        "https"
-    };
-
+        .and_then(|host| host.to_str().ok())
+        .ok_or(WebError::InvalidHostHeader)?;
     let base_url = format!("{PROTOCOL}://{host}");
-    Ok(make_install_script(base_url))
+    Ok(InstallScript::render(&base_url))
 }
 
 async fn list(State(state): State<AppState>) -> Html<String> {
-    let packages = state.index.list();
-    Html(
-        List { packages }
-            .render()
-            .unwrap_or_else(|_| unreachable!()),
-    )
+    let state = state.index.lock();
+    let packages = state.list();
+    Html(List::render(packages))
 }
 
 async fn one(
     Path(name): Path<String>,
     State(state): State<AppState>,
-) -> Result<Html<String>, (StatusCode, &'static str)> {
-    let package = state
-        .index
-        .find(&name)
-        .ok_or((StatusCode::NOT_FOUND, "package not found"))?;
-
-    Ok(Html(
-        One { package }.render().unwrap_or_else(|_| unreachable!()),
-    ))
+) -> Result<Html<String>, WebError> {
+    let state = state.index.lock();
+    let package = state.find(&name).ok_or(WebError::NoPackage)?;
+    Ok(Html(One::render(package)))
 }
 
 async fn packages_file(State(state): State<AppState>) -> String {
-    state.index.files().packages.clone()
+    state.index.lock().files.packages.clone()
 }
 
 async fn release_file(State(state): State<AppState>) -> String {
-    state.index.files().release.clone()
+    state.index.lock().files.release.clone()
 }
 
 async fn release_gpg_file(State(state): State<AppState>) -> String {
-    state.index.files().release_gpg.clone()
+    state.index.lock().files.release_gpg.clone()
 }
 
 async fn in_release_file(State(state): State<AppState>) -> String {
-    state.index.files().in_release.clone()
+    state.index.lock().files.in_release.clone()
 }
 
 async fn public_key_file(State(state): State<AppState>) -> String {
-    state.index.public_key().to_string()
+    state.index.lock().public_key().to_string()
 }
 
 async fn deb_file(
@@ -147,7 +127,7 @@ async fn deb_file(
     State(state): State<AppState>,
     request: Request,
 ) -> Response {
-    let Some(deb_path) = state.index.deb_path(&filename) else {
+    let Some(deb_path) = state.index.lock().deb_path(&filename) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let mime = "application/vnd.debian.binary-package"

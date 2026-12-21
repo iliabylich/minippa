@@ -4,7 +4,7 @@ use camino::Utf8Path;
 use pgp::{
     composed::{
         ArmorOptions, CleartextSignedMessage, Deserializable as _, DetachedSignature, KeyType,
-        SecretKeyParamsBuilder, SignedPublicKey, SignedSecretKey,
+        SecretKeyParamsBuilder, SignedSecretKey,
     },
     crypto::hash::HashAlgorithm,
     types::Password,
@@ -15,9 +15,20 @@ use std::{
     os::unix::fs::OpenOptionsExt as _,
 };
 
-pub struct SigningKey(SignedSecretKey);
+pub struct SigningKey {
+    pub secret: SignedSecretKey,
+    pub public: String,
+}
 
 impl SigningKey {
+    fn new(secret: SignedSecretKey) -> Result<Self> {
+        let public = secret
+            .to_public_key()
+            .to_armored_string(ArmorOptions::default())
+            .context("failed to armor public key")?;
+        Ok(Self { secret, public })
+    }
+
     pub fn generate() -> Result<Self> {
         let params = SecretKeyParamsBuilder::default()
             .key_type(KeyType::Ed25519Legacy)
@@ -26,24 +37,24 @@ impl SigningKey {
             .primary_user_id(format!("{NAME} <{EMAIL}>"))
             .build()
             .context("failed to build key params")?;
-        let key = params
+        let secret = params
             .generate(&mut rand::rng())
             .context("failed to generate key")?;
-        Ok(Self(key))
+        Self::new(secret)
     }
 
     pub fn read(secret_path: &Utf8Path) -> Result<Self> {
-        let (key, _) = SignedSecretKey::from_armor_file(secret_path)
+        let (secret, _) = SignedSecretKey::from_armor_file(secret_path)
             .with_context(|| format!("failed to read secret key from {secret_path:?}"))?;
-        let key = Self(key);
-        key.sign_detached(b"")
+        let this = Self::new(secret)?;
+        this.sign_detached(b"")
             .with_context(|| format!("secret key {secret_path:?} can't be used for signing"))?;
-        Ok(key)
+        Ok(this)
     }
 
     pub fn write(&self, secret_path: &Utf8Path) -> Result<()> {
         let armored = self
-            .0
+            .secret
             .to_armored_string(ArmorOptions::default())
             .context("failed to armor secret key")?;
         let mut file = match OpenOptions::new()
@@ -63,17 +74,11 @@ impl SigningKey {
             .with_context(|| format!("failed to write {secret_path:?}"))
     }
 
-    pub fn public_key(&self) -> Result<String> {
-        SignedPublicKey::from(self.0.clone())
-            .to_armored_string(ArmorOptions::default())
-            .context("failed to armor public key")
-    }
-
     pub(crate) fn sign_inline(&self, text: &str) -> Result<String> {
         CleartextSignedMessage::sign(
             &mut rand::rng(),
             text,
-            &self.0.primary_key,
+            &self.secret.primary_key,
             &Password::empty(),
         )
         .context("failed to sign")?
@@ -84,7 +89,7 @@ impl SigningKey {
     pub(crate) fn sign_detached(&self, data: &[u8]) -> Result<String> {
         DetachedSignature::sign_binary_data(
             &mut rand::rng(),
-            &self.0.primary_key,
+            &self.secret.primary_key,
             &Password::empty(),
             HashAlgorithm::Sha256,
             data,

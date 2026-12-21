@@ -1,6 +1,6 @@
 use deb822_fast::Paragraph;
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub(crate) struct Control {
     pub(crate) name: String,
     pub(crate) version: String,
@@ -47,12 +47,6 @@ impl Control {
             return Err(ControlError::InvalidArchitecture(arch));
         }
 
-        for field in ["Filename", "Size", "MD5sum", "SHA1", "SHA256", "SHA512"] {
-            if paragraph.get(field).is_some() {
-                return Err(ControlError::ForbiddenField(field));
-            }
-        }
-
         Ok(Self {
             name,
             version,
@@ -74,6 +68,4 @@ pub(crate) enum ControlError {
     InvalidVersion(String),
     #[error("invalid package architecture {0:?}")]
     InvalidArchitecture(String),
-    #[error("must not contain {0} field")]
-    ForbiddenField(&'static str),
 }

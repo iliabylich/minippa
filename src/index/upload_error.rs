@@ -1,14 +1,11 @@
 use crate::{deb::DebError, index::PackageError};
 
+#[derive(Debug, thiserror::Error)]
 pub(crate) enum UploadError {
-    InvalidPackage(DebError),
-    Other(anyhow::Error),
-}
-
-impl From<anyhow::Error> for UploadError {
-    fn from(err: anyhow::Error) -> Self {
-        Self::Other(err)
-    }
+    #[error(transparent)]
+    InvalidPackage(#[from] DebError),
+    #[error(transparent)]
+    Other(#[from] anyhow::Error),
 }
 
 impl From<PackageError> for UploadError {

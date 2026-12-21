@@ -14,6 +14,7 @@ impl IndexFiles {
     pub(crate) fn build(key: &SigningKey, packages: &Packages) -> Result<Self> {
         let packages = packages
             .values()
+            .iter()
             .map(|package| package.packages_entry.as_str())
             .collect::<Vec<_>>()
             .join("\n");

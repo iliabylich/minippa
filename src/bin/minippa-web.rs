@@ -12,6 +12,6 @@ async fn main() -> Result<()> {
     } = Config::from_env()?;
 
     let key = SigningKey::read(&secret_path)?;
-    let index = Index::new(&dir, key)?;
-    web::serve(port, index, &token).await
+    let index = Index::new(dir.clone(), key)?;
+    web::serve(port, index, token, dir).await
 }

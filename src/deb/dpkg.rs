@@ -7,8 +7,6 @@ use std::{
 pub(crate) enum DpkgError {
     #[error("{0}")]
     Read(io::Error),
-    #[error("non-utf-8 entry name")]
-    NonUtf8EntryName,
     #[error("no control.tar entry")]
     NoControlTar,
     #[error("no data.tar entry")]
@@ -24,15 +22,15 @@ pub(crate) fn parse(deb: &mut File) -> Result<(String, Vec<u8>), DpkgError> {
     let mut archive = ar::Archive::new(&mut *deb);
     while let Some(entry) = archive.next_entry() {
         let mut entry = entry.map_err(DpkgError::Read)?;
-        let identifier = String::from_utf8(entry.header().identifier().to_vec())
-            .map_err(|_| DpkgError::NonUtf8EntryName)?;
+        let identifier = std::str::from_utf8(entry.header().identifier()).unwrap_or_default();
+        let compression = identifier.strip_prefix("control.tar").map(str::to_string);
+        has_data_tar |= identifier.starts_with("data.tar");
 
-        if let Some(compression) = identifier.strip_prefix("control.tar") {
+        if let Some(compression) = compression {
             let mut data = Vec::new();
             entry.read_to_end(&mut data).map_err(DpkgError::Read)?;
-            control_tar = Some((compression.to_string(), data));
+            control_tar = Some((compression, data));
         }
-        has_data_tar |= identifier.starts_with("data.tar");
         entry.seek(SeekFrom::End(0)).map_err(DpkgError::Read)?;
     }
     drop(archive);
