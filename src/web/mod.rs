@@ -1,8 +1,10 @@
+mod authenticated;
 mod error;
 mod templates;
 
 use crate::{index::Index, upload, web::error::WebError};
 use anyhow::{Context as _, Result};
+use authenticated::Authenticated;
 use axum::{
     Router,
     body::Body,
@@ -25,13 +27,21 @@ const DEBUG: bool = cfg!(debug_assertions);
 struct AppState {
     index: Arc<Mutex<Index>>,
     token: String,
+    github_owner: Option<String>,
     dir: Utf8PathBuf,
 }
 
-pub async fn serve(port: u16, index: Index, token: String, dir: Utf8PathBuf) -> Result<()> {
+pub async fn serve(
+    port: u16,
+    index: Index,
+    token: String,
+    github_owner: Option<String>,
+    dir: Utf8PathBuf,
+) -> Result<()> {
     let state = AppState {
         index: Arc::new(Mutex::new(index)),
         token,
+        github_owner,
         dir,
     };
 
@@ -65,13 +75,10 @@ pub async fn serve(port: u16, index: Index, token: String, dir: Utf8PathBuf) -> 
 }
 
 async fn upload(
-    headers: HeaderMap,
+    _: Authenticated,
     State(state): State<AppState>,
     body: Body,
 ) -> Result<Response, WebError> {
-    if headers.get("Token").map(|token| token.as_bytes()) != Some(state.token.as_bytes()) {
-        return Err(WebError::InvalidToken);
-    }
     let tempfile = upload::receive(&state.dir, body.into_data_stream()).await?;
     state.index.lock().commit(tempfile)?;
     Ok("Package has been successfully processed".into_response())

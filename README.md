@@ -23,6 +23,7 @@ MINIPPA_PORT=4242
 MINIPPA_TOKEN=sekr3t
 MINIPPA_DIR=/data-dir
 MINIPPA_SECRET_PATH=/etc/minippa/secret-key.asc
+MINIPPA_GITHUB_OWNER=your-github-name # optional
 ```
 
 `MINIPPA_SECRET_PATH` is the armored OpenPGP secret key used to sign the repository. The server only serves the indexed `.deb` files from `MINIPPA_DIR`, so the key is never exposed wherever it lives.
@@ -43,6 +44,22 @@ Where:
 1. `https://external-name` is the URL of your machine
 2. `--data-binary "@file.deb"` sends the file as the request body, one package per request; the server stores it as `<name>_<version>_<arch>.deb` using its control file
 3. `-H "Token: ..."` is where you attach a header with the token from your config file. If the token doesn't match, the server will reject your request.
+
+### Uploading from GitHub Actions
+
+If `MINIPPA_GITHUB_OWNER` is set, GitHub Actions workflows of that user or organization can upload packages without any token in secrets. The workflow sends its GitHub OIDC token instead, the server checks its signature against GitHub's public keys and accepts it if the repository belongs to `MINIPPA_GITHUB_OWNER` (any repository of that owner is accepted):
+
+```yaml
+permissions:
+  id-token: write
+
+steps:
+  - run: |
+      JWT=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -r .value)
+      curl -fsS --data-binary "@wget_1.2.3_amd64.deb" -H "OIDC: $JWT" "https://external-name/upload"
+```
+
+The token must keep GitHub's default audience (`https://github.com/<owner>`), so don't pass `audience=` when requesting it.
 
 ### Client
 
