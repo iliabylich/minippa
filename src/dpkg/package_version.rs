@@ -14,7 +14,7 @@ impl PackageVersion {
         Ok(Self(version))
     }
 
-    pub(super) fn without_epoch(&self) -> &str {
+    pub(crate) fn without_epoch(&self) -> &str {
         self.0
             .split_once(':')
             .map_or(self.0.as_str(), |(_, version)| version)

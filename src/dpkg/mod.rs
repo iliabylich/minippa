@@ -41,14 +41,6 @@ pub(crate) fn get_package_info(
     ))
 }
 
-pub(crate) fn filename(
-    name: &PackageName,
-    version: &PackageVersion,
-    architecture: &PackageArchitecture,
-) -> String {
-    format!("{name}_{}_{architecture}.deb", version.without_epoch())
-}
-
 fn find_control_tar(deb: impl Read) -> Result<Vec<u8>> {
     let mut archive = ar::Archive::new(deb);
 
@@ -60,24 +52,28 @@ fn find_control_tar(deb: impl Read) -> Result<Vec<u8>> {
             continue;
         };
 
-        let mut decoder: Box<dyn Read> = match compression {
-            "" => Box::new(entry),
-            ".gz" => Box::new(flate2::read::GzDecoder::new(entry)),
-            ".xz" => Box::new(lzma_rust2::XzReader::new(entry, false)),
-            ".zst" => Box::new(
-                ruzstd::decoding::StreamingDecoder::new(entry)
-                    .context("failed to init zstd decoder")?,
-            ),
-            other => bail!("unsupported compression of {identifier:?}: {other:?}"),
-        };
-        let mut control_tar = Vec::new();
-        decoder
-            .read_to_end(&mut control_tar)
-            .with_context(|| format!("failed to decompress {identifier:?}"))?;
-        return Ok(control_tar);
+        return decompress(entry, compression)
+            .with_context(|| format!("failed to decompress {identifier:?}"));
     }
 
     bail!("no control.tar in package")
+}
+
+fn decompress(entry: impl Read, compression: &str) -> Result<Vec<u8>> {
+    let mut decoder: Box<dyn Read> = match compression {
+        "" => Box::new(entry),
+        ".gz" => Box::new(flate2::read::GzDecoder::new(entry)),
+        ".xz" => Box::new(lzma_rust2::XzReader::new(entry, false)),
+        ".zst" => Box::new(
+            ruzstd::decoding::StreamingDecoder::new(entry)
+                .context("failed to init zstd decoder")?,
+        ),
+        other => bail!("unsupported compression {other:?}"),
+    };
+
+    let mut decompressed = Vec::new();
+    decoder.read_to_end(&mut decompressed)?;
+    Ok(decompressed)
 }
 
 fn find_control(control_tar: impl Read) -> Result<String> {

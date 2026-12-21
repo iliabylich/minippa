@@ -1,7 +1,7 @@
 use crate::{
     bash::bash,
     config::EMAIL,
-    dpkg::{filename, get_package_info},
+    dpkg::get_package_info,
     index::{Package, State},
 };
 use anyhow::{Context as _, Result};
@@ -12,7 +12,7 @@ pub(crate) async fn upload(state: &mut State, data: Vec<u8>) -> Result<()> {
     let (name, version, architecture, control) = get_package_info(data.as_slice())?;
     log::info!("Uploaded {name} {version} {architecture}");
 
-    let filename = filename(&name, &version, &architecture);
+    let filename = format!("{name}_{}_{architecture}.deb", version.without_epoch());
     let dst = state.dir.join(&filename);
     log::info!("Writing {dst:?}");
     tokio::fs::write(&dst, data)
