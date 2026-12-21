@@ -4,12 +4,13 @@ mod package_name;
 mod package_version;
 
 use anyhow::{Context as _, Result, anyhow, bail};
+use camino::Utf8Path;
 use deb822_fast::Paragraph;
 pub(crate) use package_architecture::PackageArchitecture;
 pub(crate) use package_control::PackageControl;
 pub(crate) use package_name::PackageName;
 pub(crate) use package_version::PackageVersion;
-use std::{io::Read, path::Path};
+use std::io::Read;
 
 pub(crate) fn get_package_info(
     deb: impl Read,
@@ -85,7 +86,8 @@ fn find_control(control_tar: impl Read) -> Result<String> {
     for entry in tar.entries().context("failed to read control.tar")? {
         let mut entry = entry.context("failed to read control.tar entry")?;
         let path = entry.path().context("invalid path in control.tar")?;
-        if path.strip_prefix(".").unwrap_or(&path) != Path::new("control") {
+        let path = Utf8Path::from_path(&path).context("non-utf-8 path in control.tar")?;
+        if path.strip_prefix(".").unwrap_or(path) != "control" {
             continue;
         }
 

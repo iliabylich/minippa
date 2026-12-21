@@ -1,10 +1,13 @@
 use crate::config::{EMAIL, NAME};
 use anyhow::{Context as _, Result};
 use async_tempfile::TempFile;
-use std::path::PathBuf;
+use camino::{Utf8Path, Utf8PathBuf};
 use tokio::io::AsyncWriteExt as _;
 
-pub(crate) struct GpgConfig(TempFile);
+pub(crate) struct GpgConfig {
+    _file: TempFile,
+    path: Utf8PathBuf,
+}
 
 impl GpgConfig {
     pub(crate) async fn new() -> Result<Self> {
@@ -31,10 +34,12 @@ Expire-Date: 0
             .await
             .context("failed to write GPG config to tempfile")?;
 
-        Ok(Self(f))
+        let path = Utf8PathBuf::try_from(f.file_path().clone())
+            .context("non-utf-8 GPG config tempfile path")?;
+        Ok(Self { _file: f, path })
     }
 
-    pub(crate) fn path(&self) -> &PathBuf {
-        self.0.file_path()
+    pub(crate) fn path(&self) -> &Utf8Path {
+        &self.path
     }
 }

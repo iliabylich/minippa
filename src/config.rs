@@ -1,10 +1,11 @@
 use anyhow::{Context as _, Result};
+use camino::Utf8PathBuf;
 use std::str::FromStr;
 
 pub struct Config {
     pub port: u16,
     pub token: String,
-    pub dir: String,
+    pub dir: Utf8PathBuf,
 }
 
 pub(crate) const EMAIL: &str = "owner@this-repo.org";

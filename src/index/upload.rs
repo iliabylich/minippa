@@ -5,7 +5,8 @@ use crate::{
     index::{Package, State},
 };
 use anyhow::{Context as _, Result};
-use std::{path::Path, time::SystemTime};
+use camino::Utf8Path;
+use std::time::SystemTime;
 
 pub(crate) async fn upload(state: &mut State, data: Vec<u8>) -> Result<()> {
     let (name, version, architecture, control) = get_package_info(data.as_slice())?;
@@ -32,19 +33,18 @@ pub(crate) async fn upload(state: &mut State, data: Vec<u8>) -> Result<()> {
     reindex(&state.dir).await
 }
 
-async fn reindex(dir: &Path) -> Result<()> {
+async fn reindex(dir: &Utf8Path) -> Result<()> {
     log::info!("Reindexing...");
 
     bash!(
-        r#"cd "{}"
+        r#"cd "{dir}"
 rm -f Packages Packages.gz Release Release.gpg InRelease
 dpkg-scanpackages --multiversion . > Packages 2> /dev/null
 gzip -k -f Packages
 apt-ftparchive release . > Release
 gpg --default-key "{EMAIL}" -abs -o - Release > Release.gpg
 gpg --default-key "{EMAIL}" --clearsign -o - Release > InRelease
-    "#,
-        dir.display()
+    "#
     )
     .await?;
 

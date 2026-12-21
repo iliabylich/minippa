@@ -3,15 +3,11 @@ mod package;
 mod upload;
 
 use crate::dpkg::{PackageName, get_package_info};
-use anyhow::{Context as _, Result, anyhow, bail};
+use anyhow::{Context as _, Result, bail};
+use camino::{Utf8Path, Utf8PathBuf};
 pub(crate) use make_install_script::make_install_script;
 pub(crate) use package::Package;
-use std::{
-    collections::HashMap,
-    fs::File,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{collections::HashMap, fs::File, sync::Arc};
 use tokio::sync::Mutex;
 
 #[derive(Clone)]
@@ -20,13 +16,13 @@ pub struct Index {
 }
 
 struct State {
-    dir: PathBuf,
+    dir: Utf8PathBuf,
     packages: HashMap<PackageName, Package>,
 }
 
 impl Index {
-    pub fn new(dir: &str) -> Result<Self> {
-        let dir = PathBuf::from(dir);
+    pub fn new(dir: &Utf8Path) -> Result<Self> {
+        let dir = dir.to_owned();
         std::fs::create_dir_all(&dir).context("failed to create data dir")?;
         let packages = scan(&dir)?;
 
@@ -53,21 +49,18 @@ impl Index {
     }
 }
 
-fn scan(dir: &Path) -> Result<HashMap<PackageName, Package>> {
+fn scan(dir: &Utf8Path) -> Result<HashMap<PackageName, Package>> {
     let mut packages = HashMap::<PackageName, Package>::new();
 
-    for entry in std::fs::read_dir(dir).context("failed to list data dir")? {
+    for entry in dir.read_dir_utf8().context("failed to list data dir")? {
         let entry = entry.context("failed to read data dir entry")?;
         let path = entry.path();
-        if path.extension().is_none_or(|ext| ext != "deb") {
+        if path.extension() != Some("deb") {
             continue;
         }
 
-        let filename = entry
-            .file_name()
-            .into_string()
-            .map_err(|name| anyhow!("non-utf-8 filename {name:?}"))?;
-        let file = File::open(&path).with_context(|| format!("failed to open {path:?}"))?;
+        let filename = entry.file_name().to_string();
+        let file = File::open(path).with_context(|| format!("failed to open {path:?}"))?;
         let mtime = file
             .metadata()
             .and_then(|metadata| metadata.modified())

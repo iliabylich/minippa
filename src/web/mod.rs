@@ -11,6 +11,7 @@ use axum::{
     response::Html,
     routing::{get, post},
 };
+use camino::Utf8Path;
 use errors::AppError;
 use templates::{List, One};
 use tokio::net::TcpListener;
@@ -22,7 +23,7 @@ struct AppState {
     token: String,
 }
 
-pub async fn serve(port: u16, index: Index, token: &str, static_dir: &str) -> Result<()> {
+pub async fn serve(port: u16, index: Index, token: &str, static_dir: &Utf8Path) -> Result<()> {
     let state = AppState {
         index,
         token: token.to_string(),
