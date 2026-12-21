@@ -1,31 +1,36 @@
 use anyhow::{Context as _, Result};
-use serde::Deserialize;
+use std::str::FromStr;
 
-#[derive(Deserialize)]
 pub struct Config {
     pub port: u16,
     pub token: String,
     pub dir: String,
 }
 
-const CONFIG_PATH: &str = if cfg!(debug_assertions) {
-    "config.toml"
-} else {
-    "/etc/minippa.toml"
-};
-
 pub(crate) const EMAIL: &str = "owner@this-repo.org";
 pub(crate) const NAME: &str = "Owner Name";
 
 impl Config {
-    pub async fn read() -> Result<Self> {
-        let contents = tokio::fs::read_to_string(CONFIG_PATH)
-            .await
-            .with_context(|| format!("failed to read config at {CONFIG_PATH}"))?;
-        let config: Config = toml::from_str(&contents).context("failed to parse Config")?;
+    pub fn from_env() -> Result<Self> {
+        let config = Self {
+            port: var("MINIPPA_PORT")?,
+            token: var("MINIPPA_TOKEN")?,
+            dir: var("MINIPPA_DIR")?,
+        };
         log::info!("Running with config {:?}", config);
         Ok(config)
     }
+}
+
+fn var<T>(name: &str) -> Result<T>
+where
+    T: FromStr,
+    T::Err: std::error::Error + Send + Sync + 'static,
+{
+    std::env::var(name)
+        .with_context(|| format!("{name} is not set"))?
+        .parse()
+        .with_context(|| format!("{name} has invalid value"))
 }
 
 impl std::fmt::Debug for Config {

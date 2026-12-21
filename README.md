@@ -16,18 +16,15 @@ The release also contains a systemd service (`minippa.service`), which should sl
 
 ### Configuration
 
-The app reads the config file from:
+Both binaries are configured with environment variables:
 
-1. "$PWD/config.toml" in debug mode
-2. "/etc/minippa.toml" in release mode
-
-Here's an example of what must be inside:
-
-```toml
-port = 4242
-token = "sekr3t"
-dir = "/data-dir"
+```sh
+MINIPPA_PORT=4242
+MINIPPA_TOKEN=sekr3t
+MINIPPA_DIR=/data-dir
 ```
+
+The systemd service reads them from `/etc/minippa/env`, so put them there. For local development, copy `.env.example` to `.env`, `mise` loads it automatically.
 
 Then generate a GPG key with `minippa-bootstrap`. The key that it generates is, of course, random every time but the metadata is static (`email = "owner@this-repo.org"` and `name = "Owner Name"`).
 

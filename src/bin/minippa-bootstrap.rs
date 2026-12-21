@@ -6,7 +6,7 @@ use std::path::Path;
 async fn main() -> Result<()> {
     env_logger::init();
     SystemDeps::ensure_installed().await?;
-    let Config { dir, .. } = Config::read().await?;
+    let Config { dir, .. } = Config::from_env()?;
 
     GPG::generate_key().await?;
     let key = GPG::export_key().await?;

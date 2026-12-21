@@ -1,5 +1,6 @@
 [Unit]
 AssertPathExists=/usr/bin/minippa-web
+AssertPathExists=/etc/minippa/env
 
 [Service]
 WorkingDirectory=~
@@ -7,6 +8,7 @@ ExecStart=/usr/bin/minippa-web
 Restart=always
 PrivateTmp=false
 NoNewPrivileges=true
+EnvironmentFile=/etc/minippa/env
 
 [Install]
 WantedBy=default.target

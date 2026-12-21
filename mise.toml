@@ -3,6 +3,9 @@ monorepo_root = true
 [monorepo]
 config_roots = [".github"]
 
+[env]
+_.file = ".env"
+
 [tools]
 cargo-binstall = "latest"
 
