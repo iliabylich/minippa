@@ -17,9 +17,9 @@ pub(crate) use make_install_script::make_install_script;
 pub(crate) use package::Package;
 pub(crate) use package_error::PackageError;
 use packages::Packages;
+use parking_lot::Mutex;
 use state::State;
 use std::sync::Arc;
-use tokio::sync::Mutex;
 pub(crate) use upload_error::UploadError;
 
 #[derive(Clone)]
@@ -56,32 +56,38 @@ impl Index {
         B: AsRef<[u8]>,
         E: std::error::Error + Send + Sync + 'static,
     {
-        upload::upload(&self.dir, &self.key, &self.state, chunks).await
+        let tempfile = upload::receive(&self.dir, chunks).await?;
+        let index = self.clone();
+        tokio::task::spawn_blocking(move || {
+            upload::commit(&index.dir, &index.key, &index.state, tempfile)
+        })
+        .await
+        .context("upload task failed")?
     }
 
-    pub(crate) async fn files(&self) -> Arc<IndexFiles> {
-        self.state.lock().await.files.clone()
+    pub(crate) fn files(&self) -> Arc<IndexFiles> {
+        self.state.lock().files.clone()
     }
 
     pub(crate) fn public_key(&self) -> &str {
         &self.public_key
     }
 
-    pub(crate) async fn deb_path(&self, filename: &str) -> Option<Utf8PathBuf> {
-        let state = self.state.lock().await;
+    pub(crate) fn deb_path(&self, filename: &str) -> Option<Utf8PathBuf> {
+        let state = self.state.lock();
         state
             .packages
             .get_by_filename(filename)
             .map(|package| self.dir.join(&package.filename))
     }
 
-    pub(crate) async fn list(&self) -> Vec<Package> {
-        let state = self.state.lock().await;
+    pub(crate) fn list(&self) -> Vec<Package> {
+        let state = self.state.lock();
         state.packages.values().cloned().collect()
     }
 
-    pub(crate) async fn find(&self, name: &str) -> Option<Package> {
-        let state = self.state.lock().await;
+    pub(crate) fn find(&self, name: &str) -> Option<Package> {
+        let state = self.state.lock();
         state.packages.get_by_name(name).cloned()
     }
 }

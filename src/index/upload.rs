@@ -6,15 +6,14 @@ use anyhow::{Context as _, Result};
 use async_tempfile::TempFile;
 use camino::{Utf8Path, Utf8PathBuf};
 use futures::{Stream, StreamExt as _};
+use parking_lot::Mutex;
 use std::{pin::pin, sync::Arc};
-use tokio::{io::AsyncWriteExt as _, sync::Mutex};
+use tokio::io::AsyncWriteExt as _;
 
-pub(crate) async fn upload<B, E>(
+pub(crate) async fn receive<B, E>(
     dir: &Utf8Path,
-    key: &SigningKey,
-    state: &Mutex<State>,
     chunks: impl Stream<Item = Result<B, E>>,
-) -> Result<(), UploadError>
+) -> Result<TempFile, UploadError>
 where
     B: AsRef<[u8]>,
     E: std::error::Error + Send + Sync + 'static,
@@ -34,12 +33,18 @@ where
         .flush()
         .await
         .context("failed to flush upload tempfile")?;
+    Ok(tempfile)
+}
 
+pub(crate) fn commit(
+    dir: &Utf8Path,
+    key: &SigningKey,
+    state: &Mutex<State>,
+    tempfile: TempFile,
+) -> Result<(), UploadError> {
     let tempfile_path = Utf8PathBuf::try_from(tempfile.file_path().clone())
         .context("non-utf-8 upload tempfile path")?;
-    let package = tokio::task::spawn_blocking(move || Package::read(&tempfile_path, None))
-        .await
-        .context("upload inspection task failed")??;
+    let package = Package::read(&tempfile_path, None)?;
     log::info!(
         "Uploaded {} {} {} ({} bytes)",
         package.control.name,
@@ -48,7 +53,7 @@ where
         package.size
     );
 
-    let mut state = state.lock().await;
+    let mut state = state.lock();
 
     let mut packages = state.packages.clone();
     let previous = packages.insert(package.clone());
@@ -56,14 +61,9 @@ where
 
     let dst_path = dir.join(&package.filename);
     log::info!("Moving upload to {dst_path:?}");
-    tempfile
-        .persist(&dst_path)
-        .await
-        .map_err(|err| {
-            let _ = std::fs::remove_file(&err.path);
-            err.error
-        })
+    std::fs::rename(&tempfile_path, &dst_path)
         .with_context(|| format!("failed to move upload to {dst_path:?}"))?;
+    tempfile.keep();
 
     if let Some(previous) = previous
         && previous.filename != package.filename
@@ -73,8 +73,8 @@ where
             "Removing previous version of {}: {previous_path:?}",
             package.control.name
         );
-        if let Err(err) = tokio::fs::remove_file(&previous_path).await {
-            let _ = tokio::fs::remove_file(&dst_path).await;
+        if let Err(err) = std::fs::remove_file(&previous_path) {
+            let _ = std::fs::remove_file(&dst_path);
             return Err(anyhow::Error::new(err)
                 .context(format!("failed to remove {previous_path:?}"))
                 .into());

@@ -100,7 +100,7 @@ async fn install_sh(headers: HeaderMap) -> Result<String, (StatusCode, &'static 
 }
 
 async fn list(State(state): State<AppState>) -> Html<String> {
-    let packages = state.index.list().await;
+    let packages = state.index.list();
     Html(
         List { packages }
             .render()
@@ -115,7 +115,6 @@ async fn one(
     let package = state
         .index
         .find(&name)
-        .await
         .ok_or((StatusCode::NOT_FOUND, "package not found"))?;
 
     Ok(Html(
@@ -124,19 +123,19 @@ async fn one(
 }
 
 async fn packages_file(State(state): State<AppState>) -> String {
-    state.index.files().await.packages.clone()
+    state.index.files().packages.clone()
 }
 
 async fn release_file(State(state): State<AppState>) -> String {
-    state.index.files().await.release.clone()
+    state.index.files().release.clone()
 }
 
 async fn release_gpg_file(State(state): State<AppState>) -> String {
-    state.index.files().await.release_gpg.clone()
+    state.index.files().release_gpg.clone()
 }
 
 async fn in_release_file(State(state): State<AppState>) -> String {
-    state.index.files().await.in_release.clone()
+    state.index.files().in_release.clone()
 }
 
 async fn public_key_file(State(state): State<AppState>) -> String {
@@ -148,7 +147,7 @@ async fn deb_file(
     State(state): State<AppState>,
     request: Request,
 ) -> Response {
-    let Some(deb_path) = state.index.deb_path(&filename).await else {
+    let Some(deb_path) = state.index.deb_path(&filename) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let mime = "application/vnd.debian.binary-package"

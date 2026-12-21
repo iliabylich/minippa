@@ -30,6 +30,7 @@ rand = "0.10"
 tower = { version = "0.5", features = ["util"] }
 mime = "0.3"
 thiserror = "2"
+parking_lot = "0.12"
 
 [profile.release]
 opt-level = "z"
