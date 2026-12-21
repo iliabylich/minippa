@@ -1,14 +1,54 @@
-use anyhow::{Context as _, Result, bail};
+mod package_architecture;
+mod package_control;
+mod package_name;
+mod package_version;
+
+use anyhow::{Context as _, Result, anyhow, bail};
 use deb822_fast::Paragraph;
+pub(crate) use package_architecture::PackageArchitecture;
+pub(crate) use package_control::PackageControl;
+pub(crate) use package_name::PackageName;
+pub(crate) use package_version::PackageVersion;
 use std::{io::Read, path::Path};
 
-#[derive(Debug)]
-pub(crate) struct PackageInfo {
-    pub(crate) name: String,
-    pub(crate) version: String,
+pub(crate) fn get_package_info(
+    deb: impl Read,
+) -> Result<(
+    PackageName,
+    PackageVersion,
+    PackageArchitecture,
+    PackageControl,
+)> {
+    let control_tar = find_control_tar(deb)?;
+    let control = find_control(control_tar.as_slice())?;
+
+    let paragraph: Paragraph = control
+        .parse()
+        .map_err(|err| anyhow!("failed to parse control file: {err:?}"))?;
+    let field = |name: &str| {
+        paragraph
+            .get(name)
+            .map(str::to_string)
+            .with_context(|| format!("no {name} field in control file"))
+    };
+
+    Ok((
+        PackageName::new(field("Package")?)?,
+        PackageVersion::new(field("Version")?)?,
+        PackageArchitecture::new(field("Architecture")?)?,
+        PackageControl(control),
+    ))
 }
 
-pub(crate) fn get_package_info(deb: impl Read) -> Result<PackageInfo> {
+pub(crate) fn filename(
+    name: &PackageName,
+    version: &PackageVersion,
+    architecture: &PackageArchitecture,
+) -> String {
+    format!("{name}_{}_{architecture}.deb", version.without_epoch())
+}
+
+fn find_control_tar(deb: impl Read) -> Result<Vec<u8>> {
     let mut archive = ar::Archive::new(deb);
 
     while let Some(entry) = archive.next_entry() {
@@ -19,7 +59,7 @@ pub(crate) fn get_package_info(deb: impl Read) -> Result<PackageInfo> {
             continue;
         };
 
-        let control_tar: Box<dyn Read + '_> = match compression {
+        let mut decoder: Box<dyn Read> = match compression {
             "" => Box::new(entry),
             ".gz" => Box::new(flate2::read::GzDecoder::new(entry)),
             ".xz" => Box::new(lzma_rust2::XzReader::new(entry, false)),
@@ -29,13 +69,17 @@ pub(crate) fn get_package_info(deb: impl Read) -> Result<PackageInfo> {
             ),
             other => bail!("unsupported compression of {identifier:?}: {other:?}"),
         };
-        return read_control(control_tar);
+        let mut control_tar = Vec::new();
+        decoder
+            .read_to_end(&mut control_tar)
+            .with_context(|| format!("failed to decompress {identifier:?}"))?;
+        return Ok(control_tar);
     }
 
     bail!("no control.tar in package")
 }
 
-fn read_control(control_tar: impl Read) -> Result<PackageInfo> {
+fn find_control(control_tar: impl Read) -> Result<String> {
     let mut tar = tar::Archive::new(control_tar);
 
     for entry in tar.entries().context("failed to read control.tar")? {
@@ -49,20 +93,7 @@ fn read_control(control_tar: impl Read) -> Result<PackageInfo> {
         entry
             .read_to_string(&mut control)
             .context("failed to read control file")?;
-        let paragraph: Paragraph = control
-            .parse()
-            .map_err(|err| anyhow::anyhow!("failed to parse control file: {err:?}"))?;
-
-        let field = |name: &str| {
-            paragraph
-                .get(name)
-                .map(str::to_string)
-                .with_context(|| format!("no {name} field in control file"))
-        };
-        return Ok(PackageInfo {
-            name: field("Package")?,
-            version: field("Version")?,
-        });
+        return Ok(control);
     }
 
     bail!("no control file in control.tar")

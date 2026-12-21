@@ -69,16 +69,14 @@ async fn upload(
         .await
         .context("failed to read multipart field")?
     {
-        let filename = field.name().context("empty name of the part")?.to_string();
-
         let data = field
             .bytes()
             .await
-            .with_context(|| format!("failed to read bytes of the part {filename:?}"))?
+            .context("failed to read multipart field bytes")?
             .to_vec();
 
-        log::info!("Saving {} ({} bytes)", filename, data.len());
-        state.index.upload(filename, data).await?;
+        log::info!("Received {} bytes", data.len());
+        state.index.upload(data).await?;
     }
 
     Ok("Package has been successfully processed")
@@ -106,7 +104,7 @@ async fn install_sh(headers: HeaderMap) -> Result<String, String> {
 }
 
 async fn list(State(state): State<AppState>) -> Result<Html<String>, AppError> {
-    let packages = state.index.list().await?;
+    let packages = state.index.list().await;
     let html = List { packages }
         .render()
         .context("failed to render template")?;
@@ -117,7 +115,7 @@ async fn one(
     Path(name): Path<String>,
     State(state): State<AppState>,
 ) -> Result<Html<String>, AppError> {
-    let package = state.index.find(name).await?.context("package not found")?;
+    let package = state.index.find(&name).await.context("package not found")?;
 
     let html = One { package }
         .render()

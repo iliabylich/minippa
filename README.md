@@ -31,14 +31,14 @@ Then generate a GPG key with `minippa-bootstrap`. The key that it generates is, 
 Then run `minippa-web`. It will start listening for incoming requests on "localhost:4242" (so you need a reverse proxy, something like Caddy or NGINX) and by sending packages to the `/upload` endpoint you'll import them:
 
 ```sh
-$ curl -F "wget-1.2.3.deb=@wget-1.2.3.deb" -H "Token: sekr3t" "https://external-name"
+$ curl -F "package=@wget_1.2.3_amd64.deb" -H "Token: sekr3t" "https://external-name/upload"
 Package has been successfully processed
 ```
 
 Where:
 
 1. `https://external-name` is the URL of your machine
-2. `-F "foo=@bar"` means "create a chunk called foo and inside it attach a file called bar"
+2. `-F "package=@file.deb"` attaches the file; the name of the part (`package`) is ignored, the server stores the package as `<name>_<version>_<arch>.deb` using its control file
 3. `-H "Token: ..."` is where you attach a header with the token from your config file. If the token doesn't match, the server will reject your request.
 
 ### Client

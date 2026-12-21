@@ -1,7 +1,7 @@
 mod config;
 
 use crate::{bash::bash, config::EMAIL};
-use anyhow::{Result, bail};
+use anyhow::{Result, ensure};
 use config::GpgConfig;
 
 pub struct GPG;
@@ -11,9 +11,10 @@ impl GPG {
         let key_exists = bash!("gpg --list-key {EMAIL}")
             .await
             .is_ok_and(|stdout| stdout.contains(EMAIL));
-        if key_exists {
-            bail!("GPG key for {EMAIL} already exists. Either use it as is or remove manually.",);
-        }
+        ensure!(
+            !key_exists,
+            "GPG key for {EMAIL} already exists. Either use it as is or remove manually."
+        );
 
         let gpg_config = GpgConfig::new().await?;
         bash!("gpg --batch --gen-key {:?}", gpg_config.path()).await?;

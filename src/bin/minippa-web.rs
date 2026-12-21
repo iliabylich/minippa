@@ -7,6 +7,6 @@ async fn main() -> Result<()> {
     SystemDeps::ensure_installed().await?;
     let Config { port, token, dir } = Config::from_env()?;
 
-    let index = Index::new(&dir).await?;
+    let index = Index::new(&dir)?;
     web::serve(port, index, &token, &dir).await
 }
