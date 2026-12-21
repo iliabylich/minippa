@@ -1,5 +1,5 @@
 pub mod config;
-mod dpkg;
+mod deb;
 pub mod index;
 pub mod signing_key;
 pub mod web;

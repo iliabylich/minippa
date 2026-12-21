@@ -25,23 +25,23 @@ MINIPPA_DIR=/data-dir
 MINIPPA_SECRET_PATH=/etc/minippa/secret-key.asc
 ```
 
-`MINIPPA_SECRET_PATH` is the armored OpenPGP secret key used to sign the repository. It must not be inside `MINIPPA_DIR`, because everything in that directory is served publicly.
+`MINIPPA_SECRET_PATH` is the armored OpenPGP secret key used to sign the repository. The server only serves the indexed `.deb` files from `MINIPPA_DIR`, so the key is never exposed wherever it lives.
 
 The systemd service reads them from `/etc/minippa/env`, so put them there. For local development, copy `.env.example` to `.env`, `mise` loads it automatically.
 
-Then generate the signing key with `minippa-bootstrap`. It writes the secret key to `MINIPPA_SECRET_PATH` and the public key to `MINIPPA_DIR/public.gpg`. No `gpg` is needed on the server.
+Then generate the signing key with `minippa-bootstrap`. It writes the secret key to `MINIPPA_SECRET_PATH`; the server derives the public key from it and serves it at `/public.gpg`. No `gpg` is needed on the server.
 
 Then run `minippa-web`. It will start listening for incoming requests on "localhost:4242" (so you need a reverse proxy, something like Caddy or NGINX) and by sending packages to the `/upload` endpoint you'll import them:
 
 ```sh
-$ curl -F "package=@wget_1.2.3_amd64.deb" -H "Token: sekr3t" "https://external-name/upload"
+$ curl --data-binary "@wget_1.2.3_amd64.deb" -H "Token: sekr3t" "https://external-name/upload"
 Package has been successfully processed
 ```
 
 Where:
 
 1. `https://external-name` is the URL of your machine
-2. `-F "package=@file.deb"` attaches the file; the name of the part (`package`) is ignored, the server stores the package as `<name>_<version>_<arch>.deb` using its control file
+2. `--data-binary "@file.deb"` sends the file as the request body, one package per request; the server stores it as `<name>_<version>_<arch>.deb` using its control file
 3. `-H "Token: ..."` is where you attach a header with the token from your config file. If the token doesn't match, the server will reject your request.
 
 ### Client
@@ -49,7 +49,7 @@ Where:
 On any client machine that has access to the server via HTTP(S), run **as sudo**
 
 ```sh
-$ curl https://external-name/install.sh | bash
+$ curl -fsS https://external-name/install.sh | bash
 ```
 
 1. Yes, this server is not only capable of file upload and static file serving but it is also able to generate a dynamic install script. In fact, the only dynamic part there is the hostname that is taken from a request header.

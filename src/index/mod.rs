@@ -1,10 +1,12 @@
 mod index_files;
 mod make_install_script;
 mod package;
+mod package_error;
 mod packages;
 mod sha256;
 mod state;
 mod upload;
+mod upload_error;
 
 use crate::signing_key::SigningKey;
 use anyhow::{Context as _, Result, bail};
@@ -13,10 +15,12 @@ use futures::Stream;
 use index_files::IndexFiles;
 pub(crate) use make_install_script::make_install_script;
 pub(crate) use package::Package;
+pub(crate) use package_error::PackageError;
 use packages::Packages;
 use state::State;
 use std::sync::Arc;
 use tokio::sync::Mutex;
+pub(crate) use upload_error::UploadError;
 
 #[derive(Clone)]
 pub struct Index {
@@ -44,7 +48,10 @@ impl Index {
         })
     }
 
-    pub(crate) async fn upload<B, E>(&self, chunks: impl Stream<Item = Result<B, E>>) -> Result<()>
+    pub(crate) async fn upload<B, E>(
+        &self,
+        chunks: impl Stream<Item = Result<B, E>>,
+    ) -> Result<(), UploadError>
     where
         B: AsRef<[u8]>,
         E: std::error::Error + Send + Sync + 'static,
@@ -89,14 +96,15 @@ fn scan(dir: &Utf8Path) -> Result<Packages> {
             continue;
         }
 
-        let package = Package::read(entry_path)?;
+        let package = Package::read(entry_path, Some(entry.file_name()))
+            .with_context(|| format!("failed to read {entry_path:?}"))?;
         let filename = package.filename.clone();
 
         if let Some(existing) = packages.insert(package) {
             bail!(
                 "both {} and {filename} contain package {}",
                 existing.filename,
-                existing.name
+                existing.control.name
             );
         }
     }

@@ -20,7 +20,7 @@ shell = "bash -euo pipefail -c"
 run = 'rm -f data-dir/*.deb'
 
 [tasks.key-delete]
-run = 'rm -f "$MINIPPA_SECRET_PATH" data-dir/public.gpg'
+run = 'rm -f "$MINIPPA_SECRET_PATH"'
 
 [tasks.key-generate]
 env = { RUST_LOG = "info" }

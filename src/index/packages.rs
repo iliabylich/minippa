@@ -1,18 +1,18 @@
-use crate::{dpkg::PackageName, index::Package};
+use crate::index::Package;
 use std::collections::{BTreeMap, HashMap};
 
 #[derive(Default, Clone)]
 pub(crate) struct Packages {
-    by_name: BTreeMap<PackageName, Package>,
-    name_by_filename: HashMap<String, PackageName>,
+    by_name: BTreeMap<String, Package>,
+    name_by_filename: HashMap<String, String>,
 }
 
 impl Packages {
     pub(crate) fn insert(&mut self, package: Package) -> Option<Package> {
         let filename = package.filename.clone();
         self.name_by_filename
-            .insert(filename.clone(), package.name.clone());
-        let previous = self.by_name.insert(package.name.clone(), package);
+            .insert(filename.clone(), package.control.name.clone());
+        let previous = self.by_name.insert(package.control.name.clone(), package);
         if let Some(previous) = &previous
             && previous.filename != filename
         {

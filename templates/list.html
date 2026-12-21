@@ -29,9 +29,9 @@
         {% for package in packages %}
         <tr>
             <td>
-                <a href="/packages/{{ package.name }}">{{ package.name }}</a>
+                <a href="/packages/{{ package.control.name }}">{{ package.control.name }}</a>
             </td>
-            <td>{{ package.version }}</td>
+            <td>{{ package.control.version }}</td>
             <td>{{ package.uploaded_at }}</td>
         </tr>
         {% endfor %}

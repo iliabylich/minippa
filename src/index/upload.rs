@@ -1,5 +1,5 @@
 use crate::{
-    index::{Package, index_files::IndexFiles, state::State},
+    index::{Package, UploadError, index_files::IndexFiles, state::State},
     signing_key::SigningKey,
 };
 use anyhow::{Context as _, Result};
@@ -14,7 +14,7 @@ pub(crate) async fn upload<B, E>(
     key: &SigningKey,
     state: &Mutex<State>,
     chunks: impl Stream<Item = Result<B, E>>,
-) -> Result<()>
+) -> Result<(), UploadError>
 where
     B: AsRef<[u8]>,
     E: std::error::Error + Send + Sync + 'static,
@@ -37,17 +37,16 @@ where
 
     let tempfile_path = Utf8PathBuf::try_from(tempfile.file_path().clone())
         .context("non-utf-8 upload tempfile path")?;
-    let mut package = tokio::task::spawn_blocking(move || Package::read(&tempfile_path))
+    let package = tokio::task::spawn_blocking(move || Package::read(&tempfile_path, None))
         .await
         .context("upload inspection task failed")??;
     log::info!(
         "Uploaded {} {} {} ({} bytes)",
-        package.name,
-        package.version,
-        package.architecture,
+        package.control.name,
+        package.control.version,
+        package.control.arch,
         package.size
     );
-    package.filename = package.canonical_filename();
 
     let mut state = state.lock().await;
 
@@ -57,13 +56,14 @@ where
 
     let dst_path = dir.join(&package.filename);
     log::info!("Moving upload to {dst_path:?}");
-    tempfile.persist(&dst_path).await.map_err(|err| {
-        let _ = std::fs::remove_file(&err.path);
-        err.error
-    })?;
-
-    state.packages = packages;
-    state.files = Arc::new(files);
+    tempfile
+        .persist(&dst_path)
+        .await
+        .map_err(|err| {
+            let _ = std::fs::remove_file(&err.path);
+            err.error
+        })
+        .with_context(|| format!("failed to move upload to {dst_path:?}"))?;
 
     if let Some(previous) = previous
         && previous.filename != package.filename
@@ -71,12 +71,18 @@ where
         let previous_path = dir.join(&previous.filename);
         log::info!(
             "Removing previous version of {}: {previous_path:?}",
-            package.name
+            package.control.name
         );
-        tokio::fs::remove_file(&previous_path)
-            .await
-            .with_context(|| format!("failed to remove {previous_path:?}"))?;
+        if let Err(err) = tokio::fs::remove_file(&previous_path).await {
+            let _ = tokio::fs::remove_file(&dst_path).await;
+            return Err(anyhow::Error::new(err)
+                .context(format!("failed to remove {previous_path:?}"))
+                .into());
+        }
     }
+
+    state.packages = packages;
+    state.files = Arc::new(files);
 
     Ok(())
 }

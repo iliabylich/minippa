@@ -1,4 +1,4 @@
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result};
 use camino::Utf8PathBuf;
 use std::str::FromStr;
 
@@ -20,10 +20,6 @@ impl Config {
             dir: var("MINIPPA_DIR")?,
             secret_path: var("MINIPPA_SECRET_PATH")?,
         };
-        ensure!(
-            !config.secret_path.starts_with(&config.dir),
-            "MINIPPA_SECRET_PATH must not be inside MINIPPA_DIR"
-        );
         log::info!("Running with config {:?}", config);
         Ok(config)
     }
