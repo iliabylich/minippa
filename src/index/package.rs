@@ -3,7 +3,7 @@ use crate::{
     index::sha256::sha256,
 };
 use camino::Utf8Path;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::{
     fs::File,
     io::{self, Seek as _, SeekFrom},
@@ -41,7 +41,10 @@ impl Package {
             format!("{control}\nFilename: ./{filename}\nSize: {size}\nSHA256: {sha256}\n",);
         Ok(Self {
             filename,
-            uploaded_at: DateTime::<Utc>::from(mtime).format("%v %T").to_string(),
+            uploaded_at: Timestamp::try_from(mtime)
+                .unwrap_or_else(|_| unreachable!())
+                .strftime("%e-%b-%Y %T")
+                .to_string(),
             name,
             version,
             control,

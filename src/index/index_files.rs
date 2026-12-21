@@ -1,6 +1,6 @@
 use crate::{index::Packages, signing_key::SigningKey};
 use anyhow::Result;
-use chrono::Utc;
+use jiff::Timestamp;
 use sha2::{Digest as _, Sha256};
 
 pub(crate) struct IndexFiles {
@@ -21,7 +21,7 @@ impl IndexFiles {
 
         let release = format!(
             "Date: {}\nSHA256:\n {} {} Packages\n",
-            Utc::now().to_rfc2822(),
+            Timestamp::now().strftime("%a, %d %b %Y %H:%M:%S %z"),
             hex::encode(Sha256::digest(&packages)),
             packages.len()
         );
