@@ -1,0 +1,11 @@
+[tools]
+"arbitre" = "latest"
+
+[tasks.outdated]
+run = "arbitre update --check"
+
+[tasks.update]
+run = "arbitre update --apply"
+
+[tasks.lint]
+run = "arbitre -i unpinned-uses"
