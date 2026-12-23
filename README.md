@@ -45,19 +45,23 @@ Where:
 
 ### Uploading from GitHub Actions
 
-If `MINIPPA_GITHUB_OWNER` is set, GitHub Actions workflows of that user or organization can upload packages without any token in secrets. The workflow sends its GitHub OIDC token instead, the server checks its signature against GitHub's public keys and accepts it if the repository belongs to `MINIPPA_GITHUB_OWNER` (any repository of that owner is accepted):
+If `MINIPPA_GITHUB_OWNER` is set, GitHub Actions workflows of that user or organization can upload packages without any token in secrets. Use the action from the [`push`](https://github.com/iliabylich/minippa/tree/push) branch of this repository:
 
 ```yaml
 permissions:
+  contents: read
   id-token: write
 
 steps:
-  - run: |
-      JWT=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -r .value)
-      curl -fsS --data-binary "@wget_1.2.3_amd64.deb" -H "OIDC: $JWT" "https://external-name/upload"
+  - uses: iliabylich/minippa@push
+    with:
+      file: wget_1.2.3_amd64.deb
+      url: https://external-name/upload
 ```
 
-The token must keep GitHub's default audience (`https://github.com/<owner>`), so don't pass `audience=` when requesting it.
+The action sends the workflow's GitHub OIDC token in the `OIDC` header, the server checks its signature against GitHub's public keys and accepts it if the repository belongs to `MINIPPA_GITHUB_OWNER` (any repository of that owner is accepted).
+
+If you request the token yourself, keep GitHub's default audience (`https://github.com/<owner>`), so don't pass `audience=`.
 
 ### Client
 
