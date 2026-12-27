@@ -40,7 +40,7 @@ Package has been successfully processed
 Where:
 
 1. `https://external-name` is the URL of your machine
-2. `--data-binary "@file.deb"` sends the file as the request body, one package per request; the server stores it as `<name>_<version>_<arch>.deb` using its control file
+2. `--data-binary "@file.deb"` sends the file as the request body, one package per request; the server stores it as `<name>_<version>_<arch>.deb` using its control file. Uploading a package replaces the existing one with the same name and architecture, so for example `amd64` and `arm64` builds are served side by side
 3. `-H "Token: ..."` is where you attach a header with the token from your config file. If the token doesn't match, the server will reject your request.
 
 ### Uploading from GitHub Actions

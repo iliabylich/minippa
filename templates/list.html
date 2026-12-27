@@ -23,6 +23,7 @@
         <tr>
             <th>Name</th>
             <th>Version</th>
+            <th>Architecture</th>
             <th>Uploaded At</th>
         </tr>
 
@@ -32,6 +33,7 @@
                 <a href="/packages/{{ package.name }}">{{ package.name }}</a>
             </td>
             <td>{{ package.version }}</td>
+            <td>{{ package.arch }}</td>
             <td>{{ package.uploaded_at }}</td>
         </tr>
         {% endfor %}

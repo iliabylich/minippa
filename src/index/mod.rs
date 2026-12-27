@@ -59,7 +59,7 @@ impl Index {
         self.packages.values()
     }
 
-    pub(crate) fn find(&self, name: &str) -> Option<&Package> {
+    pub(crate) fn find(&self, name: &str) -> Vec<&Package> {
         self.packages.get_by_name(name)
     }
 }

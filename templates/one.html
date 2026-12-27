@@ -2,11 +2,13 @@
 <html>
 
 <head>
-    <title>{{ package.name }}</title>
+    <title>{{ name }}</title>
 </head>
 
 <body>
+    {% for package in packages %}
     <pre style="white-space: pre-wrap;">{{ package.control }}</pre>
+    {% endfor %}
 </body>
 
 </html>

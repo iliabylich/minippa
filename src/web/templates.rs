@@ -18,12 +18,15 @@ impl<'a> List<'a> {
 #[derive(Template)]
 #[template(path = "one.html")]
 pub(crate) struct One<'a> {
-    package: &'a Package,
+    name: &'a str,
+    packages: &'a [&'a Package],
 }
 
 impl<'a> One<'a> {
-    pub(crate) fn render(package: &'a Package) -> String {
-        Self { package }.render().unwrap_or_else(|_| unreachable!())
+    pub(crate) fn render(name: &'a str, packages: &'a [&'a Package]) -> String {
+        Self { name, packages }
+            .render()
+            .unwrap_or_else(|_| unreachable!())
     }
 }
 

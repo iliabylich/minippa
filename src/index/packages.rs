@@ -27,10 +27,11 @@ impl Packages {
             );
             if let (package, Some(existing)) = packages.insert(package) {
                 bail!(
-                    "both {} and {} contain package {}",
+                    "both {} and {} contain package {} for {}",
                     existing.filename,
                     package.filename,
-                    package.name
+                    package.name,
+                    package.arch
                 );
             }
         }
@@ -52,8 +53,8 @@ impl Packages {
         }
     }
 
-    pub(crate) fn get_by_name(&self, name: &str) -> Option<&Package> {
-        self.list.iter().find(|e| e.name == name)
+    pub(crate) fn get_by_name(&self, name: &str) -> Vec<&Package> {
+        self.list.iter().filter(|e| e.name == name).collect()
     }
 
     pub(crate) fn get_by_filename(&self, filename: &str) -> Option<&Package> {

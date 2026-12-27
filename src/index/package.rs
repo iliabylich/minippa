@@ -15,6 +15,7 @@ pub(crate) struct Package {
     pub(crate) uploaded_at: String,
     pub(crate) name: String,
     pub(crate) version: String,
+    pub(crate) arch: String,
     pub(crate) control: String,
     pub(crate) packages_entry: String,
 }
@@ -47,6 +48,7 @@ impl Package {
                 .to_string(),
             name,
             version,
+            arch,
             control,
             packages_entry,
         })
@@ -55,7 +57,7 @@ impl Package {
 
 impl PartialEq for Package {
     fn eq(&self, other: &Self) -> bool {
-        self.name == other.name
+        self.name == other.name && self.arch == other.arch
     }
 }
 
@@ -69,7 +71,9 @@ impl PartialOrd for Package {
 
 impl Ord for Package {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.name.cmp(&other.name)
+        self.name
+            .cmp(&other.name)
+            .then_with(|| self.arch.cmp(&other.arch))
     }
 }
 

@@ -15,7 +15,12 @@ pub(crate) fn commit(
 ) -> Result<(), UploadError> {
     let tempfile_path = Utf8Path::from_path(tempfile.file_path()).unwrap_or_else(|| unreachable!());
     let package = Package::read(tempfile_path)?;
-    log::info!("Uploaded {} {}", package.name, package.version);
+    log::info!(
+        "Uploaded {} {} {}",
+        package.name,
+        package.version,
+        package.arch
+    );
 
     let dst_path = dir.join(&package.filename);
     log::info!("Moving upload to {dst_path:?}");
@@ -29,8 +34,9 @@ pub(crate) fn commit(
     {
         let previous_path = dir.join(&previous.filename);
         log::info!(
-            "Removing previous version of {} at {previous_path:?}",
-            package.name
+            "Removing previous version of {} for {} at {previous_path:?}",
+            package.name,
+            package.arch
         );
         if let Err(err) = std::fs::remove_file(&previous_path) {
             log::error!("failed to remove {previous_path:?}: {err:?}");

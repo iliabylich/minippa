@@ -105,8 +105,11 @@ async fn one(
     State(state): State<AppState>,
 ) -> Result<Html<String>, WebError> {
     let state = state.index.lock();
-    let package = state.find(&name).ok_or(WebError::NoPackage)?;
-    Ok(Html(One::render(package)))
+    let packages = state.find(&name);
+    if packages.is_empty() {
+        return Err(WebError::NoPackage);
+    }
+    Ok(Html(One::render(&name, &packages)))
 }
 
 async fn packages_file(State(state): State<AppState>) -> String {
